@@ -6,6 +6,8 @@ All notable changes to **openephem** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-25
+
 ### Added
 - **Approximate birth times.** `resolve(time_range=((16, 0), (17, 0)))` casts for the middle of
   the range, or for `time` within it. The chart keeps its houses, and `birth_time["range"]` gives
@@ -236,7 +238,8 @@ Initial public release.
 - CI gates: ruff (lint) + mypy (types) + pytest with an 85% coverage gate on the
   pure-computation core, on Python 3.10–3.13 (Linux) and 3.12 (Windows).
 
-[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.7.0
 [0.6.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.6.0
 [0.5.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.5.0
 [0.4.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.4.0
