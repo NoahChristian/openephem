@@ -360,7 +360,7 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
             assert when is not None         # a rule only matches a real date
             offset, dst_h, w = _offset_rule(rule, when, hour, minute, second, fold)
             warnings += w
-            tz_label = f"UTC{offset:+g}"
+            tz_label = ""                   # set below, once dst= has had its say
         elif (lmt := _local_mean_time(when, hour, minute, second, zone, fold, lon)) is not None:
             offset = lmt
             tz_label = zone
@@ -391,6 +391,7 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
             offset += 1.0
             dst_h = 1.0
             warnings.append(f"dst=True: added +1h daylight time to {zone} standard time")
+        tz_label = tz_label or f"UTC{offset:+g}"
         if rule is None and dst is None and when is not None and not on_lmt:
             warnings += tzatlas.principal_city_warnings(
                 zone, when, dst_hours=dst_h, derived=derived)

@@ -200,3 +200,55 @@ def test_bundled_rules_are_the_default_and_can_be_replaced():
     assert resolve(**kw, atlas=[own, *tzatlas.bundled_rules()]).atlas_rule == "own"
     assert resolve(**(kw | {"tz": -6.0})).atlas_rule is None         # a fixed offset wins
     assert resolve(**(kw | {"date": (1975, 1, 1)})).atlas_rule is None
+
+
+@requires_tzdata
+@pytest.mark.parametrize("dst,offset", [(None, -6.0), (False, -7.0), (True, -6.0)])
+def test_rule_label_matches_the_offset(dst, offset):
+    r = resolve(date=(1918, 7, 1), time=(12, 0), dst=dst, **WEST_KANSAS)
+    assert (r.offset_hours, r.tz) == (offset, f"UTC{offset:+g}")
+    r = resolve(date=(1925, 7, 1), time=(12, 0), dst=True, **WEST_KANSAS)
+    assert (r.offset_hours, r.tz) == (-6.0, "UTC-6")
+
+
+# --- zodiac names -----------------------------------------------------------------------
+@pytest.mark.parametrize("name", ["siderial", "Sidereal", "", None])
+def test_unknown_zodiac_is_rejected(engines, name):
+    with pytest.raises(ValueError, match="unknown zodiac"):
+        chart.assemble(MOMENT, zodiac=name)
+
+
+# --- polar latitudes --------------------------------------------------------------------
+@pytest.mark.parametrize("system", ["Placidus", "Koch"])
+@pytest.mark.parametrize("sign", [1, -1])
+def test_placidus_and_koch_stop_at_the_polar_circle(system, sign):
+    houses.compute(100.0, 23.44, sign * 66.55, system)
+    with pytest.raises(ValueError, match="polar"):
+        houses.compute(100.0, 23.44, sign * 66.57, system)
+
+
+@requires_swe
+@pytest.mark.parametrize("system,code", [("Regiomontanus", b"R"), ("Campanus", b"C")])
+@pytest.mark.parametrize("lat", [-80.0, -69.0, 60.0, 69.0, 80.0])
+def test_midheaven_differs_from_swisseph_only_when_below_the_horizon(system, code, lat):
+    import swisseph as swe
+    seen = set()
+    for armc in range(3, 360, 6):
+        cusps, ascmc = swe.houses_armc(armc, lat, 23.44, code)
+        h = houses.compute(armc, 23.44, lat, system)
+        same = all(abs((a - b + 180) % 360 - 180) < 1e-6 for a, b in zip(h.cusps, cusps, strict=True))
+        assert same != h.mc_below_horizon
+        assert (abs((h.mc - ascmc[1] + 180) % 360 - 180) < 1e-6) == same
+        seen.add(same)
+    assert seen == ({True} if lat == 60.0 else {True, False})
+
+
+def test_polar_chart_warns_when_the_midheaven_is_below_the_horizon(engines):
+    moments = [tp.ResolvedMoment(**(vars(MOMENT) | {"lat": 70.0, "lon": float(lon)}))
+               for lon in range(-180, 180, 30)]
+    below = [houses.houses_from_jd(JD, 70.0, m.lon, "Campanus").mc_below_horizon for m in moments]
+    charts = [chart.assemble(m, house_system="Campanus", bodies=["Sun"]) for m in moments]
+    assert [any("below the horizon" in w for w in c["warnings"]) for c in charts] == below
+    assert True in below and False in below
+    koch = chart.assemble(moments[0], house_system="Koch", bodies=["Sun"])
+    assert koch["cusps"] is None and any("Koch is undefined" in w for w in koch["warnings"])

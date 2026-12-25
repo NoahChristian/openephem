@@ -71,6 +71,8 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
              vimshottari_as_of=None, vimshottari_horizon=120.0,
              vimshottari_year=None, vimshottari_levels=3) -> dict:
     from . import bodies as _B
+    if zodiac not in ("tropical", "sidereal"):
+        raise ValueError(f"unknown zodiac {zodiac!r}; choose from: tropical, sidereal")
     bodies = bodies or DEFAULT_BODIES
     warnings = list(resolved.warnings)
     notes = list(resolved.notes)
@@ -155,6 +157,10 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
             angles = {"asc": h.asc, "mc": h.mc, "vertex": h.vertex,
                       "east_point": h.east_point, "coasc": h.coasc}
             cusps = h.cusps
+            if h.mc_below_horizon and house_system in ("Regiomontanus", "Campanus"):
+                warnings.append(f"houses ({house_system}): the Midheaven is below the horizon at "
+                                "this polar latitude; some software shows it, and some cusps, "
+                                "180 degrees away")
         except Exception as exc:  # noqa: BLE001
             warnings.append(f"houses ({house_system}): {exc}")
     else:

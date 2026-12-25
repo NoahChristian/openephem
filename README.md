@@ -63,6 +63,13 @@ An approximate time gives a full chart, and `chart["birth_time"]["range"]` holds
 and MC at both ends, to help decide the time. These cases are recorded in `chart["notes"]`, not
 in `chart["warnings"]`, which is kept for things that may be wrong or missing.
 
+### Polar latitudes
+
+Placidus and Koch are undefined inside the polar circles, so the chart comes back without houses
+or angles and with a warning. The other systems work. For Regiomontanus and Campanus, Swiss
+Ephemeris turns the MC and some cusps by 180° when the MC is below the horizon; openephem keeps
+the same MC for every house system, and warns on those charts.
+
 ## What it computes
 
 | | |

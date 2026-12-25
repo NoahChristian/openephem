@@ -15,6 +15,12 @@ Closed form:
 Iterative:
     * Placidus  — semi-arc method by bounded bisection between the anchors
 
+Inside the polar circles (latitude beyond 90 deg minus the obliquity) Placidus and Koch are
+undefined and raise ValueError. The other systems work, but the Midheaven can lie below the
+horizon there. This module keeps the same Midheaven for every system, with the cusps in zodiacal
+order from it. swisseph does so too, except for Regiomontanus and Campanus, where it moves the
+Midheaven and some cusps by 180 deg. `mc_below_horizon()` identifies those charts.
+
 All longitudes are tropical, ecliptic of date, degrees in [0, 360).
 """
 
@@ -93,6 +99,17 @@ def co_ascendant(armc_deg: float, eps_deg: float, lat_deg: float) -> float:
     opposite meridian, reflected 180°. Validated < 0.4" vs swe_houses ascmc[5].
     (Munkasey's polar ascendant is this point minus 180°.)"""
     return (ascendant((armc_deg + 180.0) % 360.0, eps_deg, lat_deg) + 180.0) % 360.0
+
+
+def _refuse_polar(system: str, eps_deg: float, lat_deg: float) -> None:
+    if abs(lat_deg) >= 90.0 - eps_deg:
+        raise ValueError(f"{system} is undefined inside the polar circles; use WholeSign, Equal, "
+                         "Porphyry, Regiomontanus or Campanus")
+
+
+def mc_below_horizon(mc_deg: float, eps_deg: float, lat_deg: float) -> bool:
+    """True when the Midheaven is below the horizon, which happens only inside the polar circles."""
+    return abs(lat_deg - _decl_of(mc_deg, eps_deg)) > 90.0
 
 
 # --------------------------------------------------------------------------- #
@@ -182,8 +199,7 @@ def _placidus_intermediate(armc: float, eps: float, phi: float,
 
 def _placidus(armc: float, eps: float, phi: float,
               asc: float, mc: float) -> list[float]:
-    if abs(phi) >= 66.0:
-        raise ValueError("Placidus is undefined within the polar circle (|lat|>=66)")
+    _refuse_polar("Placidus", eps, phi)
     ic = (mc + 180.0) % 360.0
     desc = (asc + 180.0) % 360.0
     cusps = [0.0] * 12
@@ -232,6 +248,7 @@ def _regiomontanus(armc, eps, phi):
 def _koch(armc, eps, phi, mc):
     """Cusps by trisecting the MC->Asc oblique-ascension arc; the step k absorbs
     the MC's ascensional difference AD_MC."""
+    _refuse_polar("Koch", eps, phi)
     ad = math.degrees(math.asin(max(-1.0, min(1.0,
         math.tan(math.radians(phi)) * math.tan(math.radians(_decl_of(mc, eps)))))))
     k = (90.0 + ad) / 3.0
@@ -282,6 +299,7 @@ class Houses:
     east_point: float
     cusps: list[float]  # 1..12
     coasc: float = 0.0  # Koch co-ascendant
+    mc_below_horizon: bool = False      # polar latitudes only
 
 
 def compute(armc_deg: float, eps_deg: float, lat_deg: float,
@@ -308,7 +326,8 @@ def compute(armc_deg: float, eps_deg: float, lat_deg: float,
     return Houses(system=system, asc=asc, mc=mc,
                   vertex=vertex(armc_deg, eps_deg, lat_deg),
                   east_point=east_point(armc_deg, eps_deg), cusps=cusps,
-                  coasc=co_ascendant(armc_deg, eps_deg, lat_deg))
+                  coasc=co_ascendant(armc_deg, eps_deg, lat_deg),
+                  mc_below_horizon=mc_below_horizon(mc, eps_deg, lat_deg))
 
 
 def mean_obliquity(jd_tt: float) -> float:

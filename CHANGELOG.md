@@ -19,10 +19,19 @@ All notable changes to **openephem** are documented here. The format follows
   from `warnings` to `notes`. Code that searched `warnings` for it should read
   `birth_time["accuracy"]`.
 - Missing asteroid data: the warnings give the command to run.
+- **An unknown `zodiac` raises `ValueError`.** `"siderial"` or `"Sidereal"` used to give a tropical
+  chart without a word.
+- **Koch is refused inside the polar circles**, like Placidus; it used to return meaningless cusps.
+  Both now stop at the circle itself (90° minus the obliquity, about 66.56°), where Placidus used
+  to stop at 66°.
+- Regiomontanus and Campanus charts whose Midheaven is below the horizon carry a warning, because
+  Swiss Ephemeris turns the Midheaven and some cusps by 180° there. The difference is documented.
 
 ### Fixed
 - **`openephem-fetch-kernels` failed for every asteroid** with its default dates, because JPL
   Horizons refuses spans outside 1600-2500. Those are now the defaults.
+- `resolve(dst=False)` or `dst=True` under a bundled time rule left the old offset in the `tz`
+  label.
 - HTTP service: a `/chart.svg` title holding half of a surrogate pair returns a 400 instead
   of dropping the connection.
 
