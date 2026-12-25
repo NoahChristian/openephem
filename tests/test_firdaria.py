@@ -98,7 +98,7 @@ def test_assemble_firdaria_houseless_omitted(monkeypatch):
     _patch(monkeypatch)
     c = chart.assemble(_moment(time_known=False), firdaria_as_of=(2030, 1, 1))
     assert "firdaria" not in c
-    assert any("firdaria" in w for w in c["warnings"])
+    assert any("firdaria" in n for n in c["notes"])
 
 
 def test_assemble_no_firdaria_by_default(monkeypatch):

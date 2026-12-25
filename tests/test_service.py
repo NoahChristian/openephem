@@ -79,3 +79,14 @@ def test_title_that_cannot_be_encoded_is_a_400(server, monkeypatch):
     monkeypatch.setattr(service, "_render_svg", lambda chart, theme, title: f"<svg>{title}</svg>")
     status, reply = _post(server[0] + "/chart.svg", BODY | {"title": "half an emoji \ud83d"})
     assert status == 400 and "surrogate" in reply["error"]
+
+
+def test_approximate_and_unknown_times(server):
+    url = server[0] + "/chart"
+    untimed = {k: v for k, v in BODY.items() if k != "time"}
+    _, c = _post(url, untimed | {"time_range": [[16, 0], [17, 0]]})
+    assert c["birth_time"]["time"] == [16, 30, 0] and c["angles"]
+    _, c = _post(url, untimed | {"time": "unknown", "unknown_time": [6, 0]})
+    assert c["birth_time"] == {"accuracy": "unknown", "time": [6, 0, 0]} and c["warnings"] == []
+    status, reply = _post(url, untimed | {"time": "teatime"})
+    assert status == 400 and "teatime" in reply["error"]

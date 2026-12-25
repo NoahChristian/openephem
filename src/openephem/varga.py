@@ -186,6 +186,9 @@ def varga_chart(chart: dict, division: int) -> dict:
     for k, v in ang.items():
         if v is not None:
             ang[k] = varga_longitude(v, division)
+    for end in (out.get("birth_time") or {}).get("range", ()):
+        for k in ("asc", "mc"):
+            end[k] = varga_longitude(end[k], division)
     if division != 1:
         asc = ang.get("asc")
         out["cusps"] = None if asc is None else whole_sign_cusps(asc)

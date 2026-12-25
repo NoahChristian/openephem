@@ -136,7 +136,7 @@ def test_assemble_decennials_houseless_needs_start(monkeypatch):
     _patch(monkeypatch)
     # no birth time -> can't find the Lot of Fortune's ruler, so it's omitted…
     c = chart.assemble(_moment(time_known=False), decennials_as_of=(2030, 1, 1))
-    assert "decennials" not in c and any("decennials" in w for w in c["warnings"])
+    assert "decennials" not in c and any("decennials" in n for n in c["notes"])
     # …unless the caller supplies the starting planet explicitly
     c2 = chart.assemble(_moment(time_known=False), decennials_as_of=(2030, 1, 1),
                         decennials_start="Jupiter")

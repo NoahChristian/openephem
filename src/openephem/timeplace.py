@@ -13,7 +13,8 @@ actually dominate chart accuracy:
   * place -> coordinates via `geopy` (MIT connector), defaulting to free OSM
     Nominatim, with optional Google Maps (`provider='google'`, needs api_key);
   * Julian vs Gregorian calendar for pre-1582 dates;
-  * unknown birth time, and ambiguous/nonexistent (DST) local times, as warnings.
+  * exact, approximate (a range) and unknown birth times, recorded as notes;
+  * ambiguous/nonexistent (DST) local times, as warnings.
 
 Birth-time and timezone errors here dwarf every ephemeris arcsecond - this layer
 is where correctness lives.
@@ -240,15 +241,42 @@ class ResolvedMoment:
     warnings: list[str] = field(default_factory=list)
     dst_hours: float = 0.0          # DST component included in offset_hours
     atlas_rule: str | None = None   # name of the tzatlas rule applied, if any
+    notes: list[str] = field(default_factory=list)   # expected facts, not problems
+    time_accuracy: str = ""         # "exact", "approximate" or "unknown"
+    local_time: tuple | None = None          # (H, M, S) the moment was cast for
+    time_range: list[dict] | None = None     # approximate: {"time", "jd_ut"} at each end
+
+
+def _hms(t) -> tuple[int, int, float]:
+    if isinstance(t, str) or not 1 <= len(t) <= 3:
+        raise ValueError(f"a time must be (H, M[, S]), not {t!r}")
+    hour, minute, second = (list(t) + [0, 0])[:3]
+    return hour, minute, second
+
+
+def _seconds(t) -> float:
+    return t[0] * 3600 + t[1] * 60 + t[2]
+
+
+def _hhmm(t) -> str:
+    return f"{t[0]:02d}:{t[1]:02d}" + (f":{int(t[2]):02d}" if t[2] else "")
 
 
 def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
             calendar="auto", fold=0, provider="nominatim", api_key=None,
-            user_agent="elpis-astrology", dst=None, atlas=None) -> ResolvedMoment:
-    """date=(Y,M,D); time=(H,M[,S]) or None; give place OR lat/lon; tz optional
+            user_agent="elpis-astrology", dst=None, atlas=None,
+            time_range=None, unknown_time=(12, 0)) -> ResolvedMoment:
+    """date=(Y,M,D); time=(H,M[,S]), or None / "unknown"; give place OR lat/lon; tz optional
     (IANA name / fixed offset / None to derive from coords). Years are astronomical:
     0 is 1 BC, -43 is 44 BC. Before a zone adopted standard time, the offset is local
     mean time at the birthplace's longitude.
+
+    time_range: ((H,M), (H,M)) for an approximate time, both on `date`. The moment is cast
+    for `time` if that is given too, else for the middle of the range, and keeps its houses;
+    the chart reports the Ascendant and MC at both ends.
+    unknown_time: the local time to cast for when the time is unknown (default noon). Such
+    a chart has no houses or angles.
+    Neither case is a warning: each adds an entry to `notes`.
 
     dst: None = trust the zone's rules; False = force standard time (strip any
     DST tzdata applies); True = force daylight time (+1h if tzdata has none).
@@ -259,6 +287,7 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
     if dst not in (None, True, False):
         raise ValueError("dst must be None, True or False")
     warnings: list[str] = []
+    notes: list[str] = []
     year, month, day = date
 
     # 1) coordinates
@@ -275,16 +304,41 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
         if not tz:
             raise ValueError("could not determine timezone from coordinates; pass tz=")
 
-    # 3) time (may be unknown)
-    if time is None:
-        hour, minute, second = 12, 0, 0
-        time_known = False
-        warnings.append("birth time unknown: assumed 12:00 local (noon). "
-                        "Asc/MC/houses are unreliable - treat as houseless.")
+    # 3) time (may be approximate or unknown)
+    if isinstance(time, str):
+        if time.strip().lower() != "unknown":
+            raise ValueError(f'time must be (H, M[, S]), None or "unknown", not {time!r}')
+        time = None
+    ends = None
+    local: tuple[int, int, float]
+    if time_range is not None:
+        if isinstance(time_range, str) or len(time_range) != 2:
+            raise ValueError("time_range must be two times: ((H, M), (H, M))")
+        ends = [_hms(t) for t in time_range]
+        for t in ends:
+            _check_civil(year, month, day, *t, calendar)
+        first, last = _seconds(ends[0]), _seconds(ends[1])
+        if first >= last:
+            raise ValueError("time_range must run from an earlier to a later time on the same date")
+        if time is None:
+            mid = int((first + last) // 2)
+            local = (mid // 3600, mid % 3600 // 60, mid % 60)
+        else:
+            local = _hms(time)
+            if not first <= _seconds(local) <= last:
+                raise ValueError("time must lie within time_range")
+        accuracy = "approximate"
+        notes.append(f"birth time approximate: cast for {_hhmm(local)} local, "
+                     f"between {_hhmm(ends[0])} and {_hhmm(ends[1])}")
+    elif time is None:
+        local = _hms(unknown_time)
+        accuracy = "unknown"
+        notes.append(f"birth time unknown: cast for {_hhmm(local)} local")
     else:
-        parts = list(time) + [0, 0, 0]
-        hour, minute, second = parts[0], parts[1], parts[2]
-        time_known = True
+        local = _hms(time)
+        accuracy = "exact"
+    hour, minute, second = local
+    time_known = accuracy != "unknown"
     _check_civil(year, month, day, hour, minute, second, calendar)
     when = _gregorian_date(year, month, day, calendar)
 
@@ -356,10 +410,18 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
         except (ValueError, OverflowError):
             pass
 
+    span = None
+    if ends is not None:        # each end gets its own offset: a clock change may fall between them
+        span = [{"time": list(t),
+                 "jd_ut": resolve(date=date, time=t, lat=lat, lon=lon, tz=tz, calendar=calendar,
+                                  fold=fold, dst=dst, atlas=atlas).jd_ut} for t in ends]
+
     return ResolvedMoment(jd_ut=jd_ut, lat=lat, lon=lon, tz=tz_label,
                           offset_hours=offset, utc_iso=utc_iso,
                           time_known=time_known, address=address, warnings=warnings,
-                          dst_hours=dst_h, atlas_rule=rule.name if rule else None)
+                          dst_hours=dst_h, atlas_rule=rule.name if rule else None,
+                          notes=notes, time_accuracy=accuracy, local_time=local,
+                          time_range=span)
 
 
 if __name__ == "__main__":
@@ -371,4 +433,4 @@ if __name__ == "__main__":
     # Unknown-time case
     r2 = resolve(date=(1985, 11, 3), lat=51.5074, lon=-0.1278)
     print("\nunknown-time:", r2.tz, r2.offset_hours, "known?", r2.time_known)
-    print("warnings", r2.warnings)
+    print("notes", r2.notes)

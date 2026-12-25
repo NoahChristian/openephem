@@ -73,6 +73,9 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
     from . import bodies as _B
     bodies = bodies or DEFAULT_BODIES
     warnings = list(resolved.warnings)
+    notes = list(resolved.notes)
+    # What an unknown birth time rules out is expected, so it is a note, not a warning.
+    needs_time = warnings if resolved.time_known else notes
     jd, lat, lon = resolved.jd_ut, resolved.lat, resolved.lon
 
     # validate & split the requested bodies by how each is computed
@@ -105,7 +108,9 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         from . import asteroids_skyfield as A
         asteroid_eng = A.SkyfieldAsteroidEngine(de440, kernel_dir)
     except Exception as exc:  # noqa: BLE001
-        warnings.append(f"asteroid engine unavailable: {exc}")
+        hint = ('. Run: pip install "openephem[asteroids]"'
+                if isinstance(exc, ImportError) and exc.name == "spiceypy" else "")
+        warnings.append(f"asteroid engine unavailable: {exc}{hint}")
     hypo_eng = None
     if any((_hb := _B.get(n)) is not None and _hb.engine == "hypothetical" for n in eph_bodies):
         try:
@@ -153,7 +158,7 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         except Exception as exc:  # noqa: BLE001
             warnings.append(f"houses ({house_system}): {exc}")
     else:
-        warnings.append("houses/angles omitted: birth time unknown")
+        notes.append("houses/angles omitted: birth time unknown")
 
     # -- aspects --
     abody = {n: ({"lon": p["lon"]} | ({"speed": p["speed"]} if p["speed"] is not None else {}))
@@ -195,14 +200,15 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
                     base = None
             lonv = None if base is None else base + 180.0
         if lonv is None:
-            warnings.append(f"{name}: unavailable (needs a known birth time)")
+            (warnings if name == "SouthNode" else needs_time).append(
+                f"{name}: unavailable (needs a known birth time)")
         else:
             _store(name, lonv)
 
     for name in lot_bodies:
         if name == "PartOfFortune":
             if not (angles and "Sun" in positions and "Moon" in positions):
-                warnings.append("PartOfFortune: needs houses + Sun + Moon selected")
+                needs_time.append("PartOfFortune: needs houses + Sun + Moon selected")
                 continue
             asc_l, sun_l = angles["asc"], positions["Sun"]["lon"]
             moon_l = positions["Moon"]["lon"]
@@ -237,8 +243,22 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         _conj.sort(key=lambda a: abs(a.orb))          # Aspect.orb is float -> type-clean
         star_aspects = [{"star": a.a, "body": a.b, "orb": round(float(a.orb), 3)} for a in _conj]
 
+    # -- birth time: how well it is known, and the angles at both ends of a range --
+    birth_time: dict = {
+        "accuracy": resolved.time_accuracy or ("exact" if resolved.time_known else "unknown"),
+        "time": list(resolved.local_time) if resolved.local_time else None,
+    }
+    if resolved.time_range:
+        birth_time["range"] = []
+        for end in resolved.time_range:
+            h = _houses.houses_from_jd(end["jd_ut"], lat, lon, "WholeSign")
+            shift = _vedic.true_ayanamsa(end["jd_ut"], ayanamsa) if zodiac == "sidereal" else 0.0
+            birth_time["range"].append(end | {"asc": float(h.asc - shift) % 360.0,
+                                              "mc": float(h.mc - shift) % 360.0})
+
     result = {
         "jd_ut": jd,
+        "birth_time": birth_time,
         "utc": resolved.utc_iso,
         "lat": lat, "lon": lon, "tz": resolved.tz,
         "offset_hours": resolved.offset_hours,
@@ -250,6 +270,7 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         "aspects": [{"a": a.a, "b": a.b, "aspect": a.aspect, "angle": a.angle,
                      "orb": round(float(a.orb), 3), "applying": a.applying} for a in asp],
         "warnings": warnings,
+        "notes": notes,
     }
     if star_bodies:
         result["star_aspects"] = star_aspects
@@ -284,7 +305,7 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
     if profection_age is not None or profection_as_of is not None:
         asc_lon = (result.get("angles") or {}).get("asc")
         if asc_lon is None:
-            warnings.append("profections omitted: needs a known birth time (Ascendant)")
+            needs_time.append("profections omitted: needs a known birth time (Ascendant)")
         else:
             from . import profections as _prof
 
@@ -320,8 +341,8 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         sun_p = positions.get("Sun")
         asc_lon = (result.get("angles") or {}).get("asc")
         if sun_p is None or asc_lon is None:
-            warnings.append("firdaria omitted: needs a known birth time "
-                            "(Sun + Ascendant to determine sect)")
+            needs_time.append("firdaria omitted: needs a known birth time "
+                              "(Sun + Ascendant to determine sect)")
         else:
             from . import firdaria as _fir
             from . import profections as _prof
@@ -340,8 +361,8 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         ang = result.get("angles") or {}
         sun_p, moon_p = positions.get("Sun"), positions.get("Moon")
         if ang.get("asc") is None or sun_p is None or moon_p is None:
-            warnings.append("zodiacal releasing omitted: needs a known birth time "
-                            "(Ascendant + Sun/Moon)")
+            needs_time.append("zodiacal releasing omitted: needs a known birth time "
+                              "(Ascendant + Sun/Moon)")
         else:
             from . import profections as _prof
             from . import zodiacal_releasing as _zr
@@ -378,9 +399,9 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         sun_p, moon_p = positions.get("Sun"), positions.get("Moon")
         need_lot = decennials_start is None
         if need_lot and (ang.get("asc") is None or sun_p is None or moon_p is None):
-            warnings.append("decennials omitted: needs a known birth time "
-                            "(Ascendant + Sun/Moon) to find the Lot of Fortune's ruler, "
-                            "or pass decennials_start=")
+            needs_time.append("decennials omitted: needs a known birth time "
+                              "(Ascendant + Sun/Moon) to find the Lot of Fortune's ruler, "
+                              "or pass decennials_start=")
         else:
             from . import decennials as _dec
             from . import profections as _prof
@@ -413,8 +434,8 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
             from . import profections as _prof
             from . import vimshottari as _vim
             if (result.get("angles") or {}).get("asc") is None:
-                warnings.append("vimshottari: birth time unknown — the dasha balance is "
-                                "sensitive to the Moon's exact position")
+                needs_time.append("vimshottari: birth time unknown — the dasha balance is "
+                                  "sensitive to the Moon's exact position")
             # the nakshatra is sidereal: a sidereal chart already shifted the Moon, otherwise
             # convert the tropical Moon with the chosen ayanamsa
             if result.get("zodiac") == "sidereal":

@@ -15,7 +15,7 @@ sub-arcsecond — validated in run_parity).
 Licensing: spiceypy is MIT (wraps NASA CSPICE, public domain); Skyfield is MIT;
 the SPK kernels are JPL public domain. No AGPL, no copyleft.
 
-Kernels: generate with fetch_kernels.py (Horizons API). Extensibility: add a body
+Kernels: download with `openephem-fetch-kernels` (Horizons API). Extensibility: add a body
 by appending ONE line to ASTEROID_TABLE.
 """
 
@@ -91,8 +91,8 @@ class SkyfieldAsteroidEngine:
         path = self._os.path.join(self._kernel_dir, ast.kernel)
         if not self._os.path.exists(path):
             raise FileNotFoundError(
-                f"{ast.name}: SPK kernel not found at {path}. Generate it with "
-                f"fetch_kernels.py (Horizons: Target '{ast.name} ({ast.number})').")
+                f"SPK kernel not found at {path}. Run: openephem-fetch-kernels "
+                f'--out "{self._kernel_dir}" --only {ast.name}')
         self._furnsh(path)
         tid = str(ast.spk_id) if ast.spk_id else str(list(self._sp.spkobj(path))[0])
         self._target[ast.name] = tid

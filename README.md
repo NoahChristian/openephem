@@ -22,12 +22,19 @@ checked against swisseph so you don't sacrifice accuracy for freedom.
 pip install openephem            # core: planets + fixed stars + chart math
 pip install "openephem[full]"    # + asteroids (spiceypy) + geocoding (geopy/tz)
 ```
-Extras: `openephem[asteroids]` (Chiron/Ceres/Pallas/Juno/Vesta),
+Extras: `openephem[asteroids]` (Chiron, Ceres, Pallas, Juno, Vesta and more),
 `openephem[geo]` (place-name → lat/lon → timezone). Pure Python — no compiler.
 
 Ephemeris **data** (JPL DE440 ~114 MB, Hipparcos, asteroid SPK kernels) is
 **fetched at runtime**, not shipped: Skyfield auto-downloads DE440/Hipparcos on
-first use; asteroid kernels are generated with `openephem-fetch-kernels`.
+first use. Asteroid positions need one extra step, once:
+
+```bash
+pip install "openephem[asteroids]"
+openephem-fetch-kernels     # from JPL Horizons into ./kernels: 1600-2500, about 180 MB
+```
+`--only Chiron Ceres` fetches a subset. `assemble()` looks in `./kernels`; pass `kernel_dir=`
+if you put them elsewhere.
 
 ## Quick start
 
@@ -43,6 +50,18 @@ vedic  = assemble(moment, zodiac="sidereal", ayanamsa="lahiri")  # nakshatras + 
 ```
 Everything degrades gracefully: without the ephemeris data (or the optional
 deps) you still get houses, angles, and aspects, plus warnings for what's missing.
+
+### Approximate and unknown birth times
+
+```python
+resolve(..., time_range=((16, 0), (17, 0)))    # "between 4 and 5": cast for 16:30
+resolve(..., time=(16, 10), time_range=((16, 0), (17, 0)))    # your pick within the range
+resolve(..., time="unknown")                   # cast for noon, no houses or angles
+resolve(..., time="unknown", unknown_time=(6, 0))             # or for another time
+```
+An approximate time gives a full chart, and `chart["birth_time"]["range"]` holds the Ascendant
+and MC at both ends, to help decide the time. These cases are recorded in `chart["notes"]`, not
+in `chart["warnings"]`, which is kept for things that may be wrong or missing.
 
 ## What it computes
 
@@ -122,6 +141,7 @@ openephem-serve --port 8080          # zero-dependency stdlib HTTP service
 {"date":[1990,5,15],"time":[14,30],"place":"New York, NY","house_system":"Placidus",
  "zodiac":"tropical"}
 ```
+`"time"` may be `"unknown"`; `"time_range": [[16,0],[17,0]]` gives an approximate time.
 SVG output needs `ephemvis` installed. The ephemeris file and asteroid kernel folder
 are server settings (`--de440`, `--kernel-dir`); a request that names either is refused.
 Run it behind your web server and add auth there — the service does none itself.

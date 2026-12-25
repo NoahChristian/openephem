@@ -113,7 +113,7 @@ def test_unknown_time_omits_houses(monkeypatch):
     _patch_engines(monkeypatch)
     c = chart.assemble(_moment(time_known=False), bodies=["Sun"])
     assert c["angles"] is None and c["cusps"] is None
-    assert any("birth time" in w for w in c["warnings"])
+    assert any("birth time" in n for n in c["notes"]) and c["warnings"] == []
 
 
 def test_unknown_body_warns(monkeypatch):

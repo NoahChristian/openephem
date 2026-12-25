@@ -14,7 +14,9 @@ POST /chart.svg         -> JSON body -> image/svg+xml
 Request body (JSON):
     {
       "date": [1990,5,15],           # required [Y,M,D]
-      "time": [14,30],               # optional [H,M(,S)]; omit => houseless noon
+      "time": [14,30],               # [H,M(,S)]; omit or "unknown" => no houses
+      "time_range": [[16,0],[17,0]], # optional: an approximate time, instead of "time"
+      "unknown_time": [12,0],        # optional: what an unknown time is cast for
       "place": "New York, NY, USA",  # OR "lat"/"lon"
       "lat": 40.7128, "lon": -74.006,
       "tz": null,                    # optional IANA name / fixed offset; else derived
@@ -65,7 +67,9 @@ def build_chart(req: dict, *, de440: str = "de440.bsp",
         raise ValueError("'date' [Y,M,D] is required")
     resolved = tp.resolve(
         date=tuple(req["date"]),
-        time=tuple(req["time"]) if req.get("time") else None,
+        time=req.get("time") or None,
+        time_range=req.get("time_range"),
+        unknown_time=req.get("unknown_time") or (12, 0),
         place=req.get("place"),
         lat=req.get("lat"), lon=req.get("lon"),
         tz=req.get("tz"),

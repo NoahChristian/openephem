@@ -9,8 +9,12 @@ chart produced by any engine that emits this shape can be rendered the same way.
 All longitudes are ecliptic longitude in degrees [0, 360). `angles` and `cusps`
 are `None` for an unknown birth time (houseless chart).
 
+`warnings` are things that may be wrong or missing. `notes` are expected facts, such as an
+unknown birth time and what it leaves out; a renderer should not flag them as problems.
+
     ChartResult = {
       "jd_ut":    float,                       # Julian Day (UT) of the moment
+      "birth_time": BirthTime,
       "utc":      str | None,                  # ISO UTC time; None before 1583
       "lat": float, "lon": float,              # birthplace, degrees (east/north positive)
       "tz":       str, "offset_hours": float,  # zone label; local - UTC
@@ -35,8 +39,16 @@ are `None` for an unknown birth time (houseless chart).
                                                #   decennials as-of date was given
       "vimshottari": Vimshottari | absent,     # optional; present only when a
                                                #   vimshottari as-of date was given
-      "warnings": [str],
+      "warnings": [str], "notes": [str],
     }
+
+    BirthTime = {
+      "accuracy": "exact" | "approximate" | "unknown",
+      "time":     [h, m, s] | None,            # local time the chart is cast for
+      "range":    [RangeEnd, RangeEnd],        # approximate only: earliest, latest
+    }
+    RangeEnd = {"time": [h, m, s], "jd_ut": float,
+                "asc": float, "mc": float}     # angles at that time, in the chart's zodiac
 
     Vimshottari = {                            # Vimśottarī daśā (Vedic time-lords) — pure data
       "system":   "vimshottari",
@@ -321,8 +333,14 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         current: dict
         timeline: list
 
+    class BirthTime(TypedDict, total=False):
+        accuracy: str
+        time: list | None
+        range: list
+
     class ChartResult(TypedDict, total=False):
         jd_ut: float
+        birth_time: BirthTime
         utc: str | None
         lat: float
         lon: float
@@ -342,8 +360,9 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         decennials: Decennials
         vimshottari: Vimshottari
         warnings: list
+        notes: list
 except Exception:  # pragma: no cover
-    Nakshatra = Ayanamsa = dict  # type: ignore
+    Nakshatra = Ayanamsa = BirthTime = dict  # type: ignore
     Body = Aspect = Angles = Profection = PeriodBlock = dict  # type: ignore
     Firdaria = FirdariaPeriod = ChartResult = dict  # type: ignore
     ZR = ZRPeriod = ZRLevel = dict  # type: ignore

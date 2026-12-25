@@ -10,16 +10,14 @@ The Horizons API (public, no auth) integrates each small body's orbit over the
 requested span and returns the SPK file base64-encoded. Output is JPL/NASA public
 domain (17 U.S.C. sec.105) — safe to ship with attribution.
 
-    python fetch_kernels.py --out ./kernels --start 1550-01-01 --stop 2650-01-01
+    openephem-fetch-kernels --out ./kernels
 
-By default it generates the five bodies in asteroids_skyfield.ASTEROID_TABLE
-(Chiron, Ceres, Pallas, Juno, Vesta). The span defaults to DE440's coverage.
+By default it fetches every body in asteroids_skyfield.ASTEROID_TABLE for 1600-2500,
+the widest span Horizons accepts for small-body SPK files.
 
 Notes / caveats
 ---------------
-* Span vs Chiron validity: Chiron's orbit is only reliable from ~700 AD onward
-  (chaotic before); a very early START may be refused or unreliable.
-* Horizons may cap SPK duration; if a request errors, shorten the span.
+* Horizons refuses a span that starts before 1600 or ends after 2500.
 * The API response shape can evolve — this looks for a base64 'spk' field and
   falls back to printing the raw error so failures are visible, not silent.
 """
@@ -45,8 +43,9 @@ def _import_table():
     except Exception:  # noqa: BLE001 — fall back to a static copy
         return [("Chiron", 2060, "chiron.bsp"), ("Ceres", 1, "ceres.bsp"),
                 ("Pallas", 2, "pallas.bsp"), ("Juno", 3, "juno.bsp"),
-                ("Vesta", 4, "vesta.bsp"), ("Eros", 433, "eros.bsp"),
-                ("Eris", 136199, "eris.bsp"),
+                ("Vesta", 4, "vesta.bsp"), ("Astraea", 5, "astraea.bsp"),
+                ("Hygeia", 10, "hygeia.bsp"), ("Eros", 433, "eros.bsp"),
+                ("Eris", 136199, "eris.bsp"), ("Sedna", 90377, "sedna.bsp"),
                 ("AsteroidLilith", 1181, "lilith_ast.bsp")]
 
 
@@ -106,8 +105,8 @@ def run(args) -> int:
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Generate asteroid SPK kernels from JPL Horizons.")
     p.add_argument("--out", default="./kernels", help="output directory for .bsp files")
-    p.add_argument("--start", default="1550-01-01", help="SPK start date (matches DE440)")
-    p.add_argument("--stop", default="2650-01-01", help="SPK stop date (matches DE440)")
+    p.add_argument("--start", default="1600-01-01", help="SPK start date (Horizons minimum: 1600)")
+    p.add_argument("--stop", default="2500-01-01", help="SPK stop date (Horizons maximum: 2500)")
     p.add_argument("--only", nargs="*", help="subset of body names (default: all)")
     p.add_argument("--force", action="store_true", help="regenerate even if file exists")
     p.add_argument("--timeout", type=float, default=120.0, help="HTTP timeout seconds")

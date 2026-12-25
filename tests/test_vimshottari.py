@@ -177,11 +177,11 @@ def test_assemble_dasha_identical_tropical_and_sidereal(monkeypatch):
     assert vt["current"] == vs["current"]
 
 
-def test_assemble_unknown_time_warns_but_computes(monkeypatch):
+def test_assemble_unknown_time_notes_but_computes(monkeypatch):
     _patch(monkeypatch)
     c = chart.assemble(_moment(time_known=False), vimshottari_as_of=(2040, 6, 1))
     assert "vimshottari" in c                              # still computed from the Moon
-    assert any("vimshottari" in w.lower() for w in c["warnings"])
+    assert any("vimshottari" in n.lower() for n in c["notes"])
 
 
 # --------------------------------------------------------------------------- #

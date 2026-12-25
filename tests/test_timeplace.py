@@ -35,7 +35,7 @@ def test_string_offset():
 def test_unknown_time():
     r = tp.resolve(date=(1985, 11, 3), lat=51.5, lon=-0.1, tz=0.0)
     assert not r.time_known
-    assert any("birth time unknown" in w for w in r.warnings)
+    assert r.warnings == [] and "birth time unknown: cast for 12:00 local" in r.notes
 
 
 # --------------------------------------------------------------------------- #

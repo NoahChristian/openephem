@@ -184,7 +184,7 @@ def test_assemble_releasing_houseless_omitted(monkeypatch):
     _patch(monkeypatch)
     c = chart.assemble(_moment(time_known=False), releasing_as_of=(2030, 1, 1))
     assert "zodiacal_releasing" not in c
-    assert any("releasing" in w for w in c["warnings"])
+    assert any("releasing" in n for n in c["notes"])
 
 
 def test_assemble_no_releasing_by_default(monkeypatch):

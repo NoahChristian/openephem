@@ -6,7 +6,23 @@ All notable changes to **openephem** are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Approximate birth times.** `resolve(time_range=((16, 0), (17, 0)))` casts for the middle of
+  the range, or for `time` within it. The chart keeps its houses, and `birth_time["range"]` gives
+  the Ascendant and MC at both ends.
+- `resolve(time="unknown")`, and `unknown_time=` to cast an unknown time for something other than
+  noon. The HTTP service takes `time_range` and `unknown_time` too.
+- Charts carry `birth_time` (`accuracy`, `time`, `range`) and `notes`.
+
+### Changed
+- **An unknown birth time is no longer a warning.** It, and what it leaves out of the chart, moved
+  from `warnings` to `notes`. Code that searched `warnings` for it should read
+  `birth_time["accuracy"]`.
+- Missing asteroid data: the warnings give the command to run.
+
 ### Fixed
+- **`openephem-fetch-kernels` failed for every asteroid** with its default dates, because JPL
+  Horizons refuses spans outside 1600-2500. Those are now the defaults.
 - HTTP service: a `/chart.svg` title holding half of a surrogate pair returns a 400 instead
   of dropping the connection.
 

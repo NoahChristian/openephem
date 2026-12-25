@@ -188,7 +188,7 @@ def test_assemble_houseless_omits_profection(monkeypatch):
     _patch(monkeypatch)
     c = chart.assemble(_moment(time_known=False), profection_age=5)
     assert "profections" not in c
-    assert any("profection" in w for w in c["warnings"])
+    assert any("profection" in n for n in c["notes"])
 
 
 def test_assemble_profection_follows_sidereal_asc(monkeypatch):
