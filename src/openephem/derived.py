@@ -15,7 +15,8 @@ A. PREPROCESSING  (transform the INPUTS, then assemble once)  [caller, before co
    - Davison ............ midpoint instant + great-circle midpoint place, then cast:
                               m = time_midpoint(momentA.utc, momentB.utc)
                               lat, lon = geo_midpoint((latA, lonA), (latB, lonB))
-                              davison = assemble(resolve(datetime=m, lat=lat, lon=lon))
+                              davison = assemble(resolve(date=(m.year, m.month, m.day),
+                                  time=(m.hour, m.minute, m.second), lat=lat, lon=lon, tz=0))
    - Relocation ......... same instant, new lat/lon -> resolve()/assemble() again.
    - Secondary progressions ... "a day for a year": assemble at
                           birth_utc + age_years days (still one real sky moment).
@@ -25,7 +26,7 @@ B. OPENEPHEM CORE  (needs the ephemeris or the orb engine)  [in scope]
    - Positions, houses, angles, in-chart aspects ..... chart.assemble().
    - Synastry / inter-chart aspects ................. DONE: aspects.between(A, B).
    - Returns (solar/lunar/planetary) ................ root-find lon(t)=natal_lon,
-                          then assemble that instant. [planned]
+                          then assemble that instant. DONE: returns.py.
    - Timing (transits/ingresses/lunations/eclipses/stations) ... root-finds over
                           positions for when something is exact. [planned]
    - Declination / RA output ........................ a coordinate the core exposes
