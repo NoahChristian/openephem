@@ -73,3 +73,9 @@ def test_value_the_renderer_rejects_is_a_400(server, monkeypatch, path, extra):
     monkeypatch.setattr(service, "_render_svg", reject)
     status, reply = _post(server[0] + path, BODY | extra | {"theme": "drak"})
     assert status == 400 and "drak" in reply["error"]
+
+
+def test_title_that_cannot_be_encoded_is_a_400(server, monkeypatch):
+    monkeypatch.setattr(service, "_render_svg", lambda chart, theme, title: f"<svg>{title}</svg>")
+    status, reply = _post(server[0] + "/chart.svg", BODY | {"title": "half an emoji \ud83d"})
+    assert status == 400 and "surrogate" in reply["error"]

@@ -127,11 +127,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/chart.svg":
             try:
                 svg = _render_svg(chart, req.get("theme", "auto"), req.get("title"))
-            except ValueError as exc:       # e.g. an unknown theme name
+                body = svg.encode("utf-8")
+            except ValueError as exc:       # an unknown theme, or a title UTF-8 cannot encode
                 return self._send(400, {"error": str(exc)})
             except RuntimeError as exc:
                 return self._send(501, {"error": str(exc)})
-            return self._send(200, svg.encode("utf-8"), ctype="image/svg+xml")
+            return self._send(200, body, ctype="image/svg+xml")
         if path == "/chart":
             out = dict(chart)
             if req.get("svg", False):   # rendering is optional; requires ephemvis

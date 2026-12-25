@@ -6,6 +6,10 @@ All notable changes to **openephem** are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- HTTP service: a `/chart.svg` title holding half of a surrogate pair returns a 400 instead
+  of dropping the connection.
+
 ## [0.6.0] — 2026-12-25
 
 ### Security
