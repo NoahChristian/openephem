@@ -283,7 +283,8 @@ def run(args) -> None:
     lib_ver = getattr(swe, "version", "unknown")
     pkg_ver = getattr(swe, "__version__", "unknown")
     bodies = build_body_table()
-    geo = DEFAULT_GEO
+    geo = ({"name": "custom", "lat": args.lat, "lon": args.lon}
+           if (args.lat, args.lon) != (DEFAULT_GEO["lat"], DEFAULT_GEO["lon"]) else DEFAULT_GEO)
 
     instants = grid_instants(args.start, args.end, args.step_days)
     boundary_instants: list[float] = []
@@ -541,6 +542,8 @@ def parse_args(argv=None):
     p.add_argument("--start", type=int, default=1950, help="start year (UT)")
     p.add_argument("--end", type=int, default=2100, help="end year (UT)")
     p.add_argument("--step-days", type=float, default=7.0, help="grid step (days)")
+    p.add_argument("--lat", type=float, default=DEFAULT_GEO["lat"], help="house latitude")
+    p.add_argument("--lon", type=float, default=DEFAULT_GEO["lon"], help="house longitude (east +)")
     p.add_argument("--ephe-path", default=os.environ.get("SE_EPHE_PATH", ""),
                    help="path to .se1 data files (needed for Chiron + best precision)")
     p.add_argument("--authority", choices=["swieph", "jpleph"], default="swieph",

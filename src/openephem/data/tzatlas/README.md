@@ -4,12 +4,21 @@ Sourced, region- and date-bounded historical civil-time overrides for the `tzatl
 (`openephem.tzatlas`). Each JSON file here holds rules that correct cases where IANA tzdata's
 pre-1970 **principal-city** history is wrong for part of a zone (see `tzatlas.py` for the why).
 
-These rules are **opt-in**. openephem never applies them on its own; a caller must ask for them:
+`resolve()` applies these rules **by default**, before tzdata, and adds a warning naming the rule
+and its source. They override a named IANA zone, because the zone's pre-1970 history is what they
+correct. A fixed-offset `tz` always wins. `atlas=` changes the rules used:
 
 ```python
 from openephem import resolve, tzatlas
-r = resolve(date=(1955, 7, 15), time=(12, 0), lat=..., lon=..., atlas=tzatlas.bundled_rules())
+where = dict(date=(1955, 7, 15), time=(12, 0), lat=..., lon=...)
+resolve(**where)                                                 # bundled rules
+resolve(**where, atlas=[])                                       # plain tzdata
+resolve(**where, atlas=[*my_rules, *tzatlas.bundled_rules()])    # yours first, then bundled
 ```
+
+Rules traced from a dated map (`circular406.json`) also cover years before and after it. Using
+one outside the map's year adds a warning, because zone boundaries were changed from time to
+time. The national daylight time of 1918 and 1919 is added in code, not in the data file.
 
 ## Sourcing bar (strict)
 
@@ -40,6 +49,7 @@ A file is either a list of rule objects or `{"rules": [ ... ]}`. One rule:
   "polygon": [[lat, lon], [lat, lon], [lat, lon]],
   "source": "Primary citation text",
   "source_url": "https://...",       // optional; appended to source
+  "as_of": "1935-03-20",             // optional; date of a map source
   "note": "Context / scope caveats",
   "tags": ["us-dst-1946-1966"]
 }

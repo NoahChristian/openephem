@@ -32,7 +32,8 @@ first use; asteroid kernels are generated with `openephem-fetch-kernels`.
 ## Quick start
 
 ```python
-from openephem import resolve, assemble, render_svg
+from openephem import resolve, assemble
+from ephemvis import render_svg      # separate package: pip install ephemvis
 
 moment = resolve(date=(1990, 5, 15), time=(14, 30), place="New York, NY")
 chart  = assemble(moment, house_system="Placidus")     # tropical
@@ -115,12 +116,14 @@ Reproduce it yourself — see **Development & validation** below.
 ```bash
 openephem-serve --port 8080          # zero-dependency stdlib HTTP service
 ```
-`POST /chart` → chart JSON + embedded SVG; `POST /chart.svg` → image;
+`POST /chart` → chart JSON (`"svg": true` embeds the SVG); `POST /chart.svg` → image;
 `GET /health`. Body:
 ```json
 {"date":[1990,5,15],"time":[14,30],"place":"New York, NY","house_system":"Placidus",
  "zodiac":"tropical"}
 ```
+SVG output needs `ephemvis` installed. The ephemeris file and asteroid kernel folder
+are server settings (`--de440`, `--kernel-dir`); a request that names either is refused.
 Run it behind your web server and add auth there — the service does none itself.
 
 ## Layout
@@ -129,7 +132,7 @@ Run it behind your web server and add auth there — the service does none itsel
 src/openephem/        # the installable, MIT, swisseph-free package
   planets_skyfield  asteroids_skyfield  fixed_stars   # position engines
   houses  aspects  vedic                              # chart math (pure stdlib)
-  timeplace  chart  wheel  service  fetch_kernels     # pipeline + output
+  timeplace  chart  service  fetch_kernels            # pipeline + output
 validation/           # dev tools — NOT installed; import pyswisseph (AGPL)
   generate_oracle.py  run_parity.py
 ```
@@ -144,10 +147,16 @@ The validation harness compares the permissive engines against swisseph. It is
 pip install -e ".[full]" pyswisseph        # editable install + swisseph, locally
 openephem-fetch-kernels --out ./kernels    # asteroid SPK kernels (Horizons)
 
-# Modern range (0–2500), tight default tolerances — the CI gate:
+# Modern range (0–2500), tight default tolerances. Run by hand; CI does not run it.
+# Needs DE441 (DE440 only covers 1550–2650):
 python validation/generate_oracle.py --ephe-path ./ephe --fixed-stars \
     --start 0 --end 2500 --step-days 120 --out ./fixtures
-python validation/run_parity.py --fixtures ./fixtures --de440 de440.bsp --kernel-dir ./kernels
+python validation/run_parity.py --fixtures ./fixtures --de440 de441.bsp --kernel-dir ./kernels
+
+# Repeat for a southern birthplace (add --lat/--lon; the default is London):
+python validation/generate_oracle.py --ephe-path ./ephe --lat -33.87 --lon 151.21 \
+    --start 0 --end 2500 --step-days 120 --out ./fixtures_sydney
+python validation/run_parity.py --fixtures ./fixtures_sydney --de440 de441.bsp --kernel-dir ./kernels
 
 # Extended range (1500 BC – 2500 AD): needs the full JPL DE441 kernel and the
 # swisseph BC ".se1" files (…m06/m12/m18); use the widened, documented tolerances:
@@ -169,16 +178,17 @@ AGPL code or data is redistributed in this repo.
 ```bash
 pip install -e ".[test]" && pytest
 ```
-A fast, **offline, data-free** suite (houses, aspects, vedic, timeplace, wheel,
+A fast, **offline, data-free** suite (houses, aspects, vedic, timeplace,
 chart — no network, no ephemeris files). Exactness tests that compare the house
 systems against `swe_houses` run automatically **when `pyswisseph` is installed**
 and skip otherwise, so the MIT test run needs no AGPL dependency. CI (GitHub
 Actions) runs it on Python 3.10–3.13 (Linux + Windows) and proves the wheel
-builds and installs.
+builds and installs. A separate CI job runs `tests/test_real_ephemeris.py` against
+JPL's DE440s; to run it locally, set `OPENEPHEM_TEST_EPHEMERIS` to a `.bsp` path.
 
 ## Licensing
 
-MIT (see [`LICENSE`](../../LICENSE)). Third-party libraries/data keep their own
+MIT (see [`LICENSE`](LICENSE)). Third-party libraries/data keep their own
 licenses (Skyfield MIT, spiceypy/CSPICE, Moshier PD, JPL/NASA PD, ESA Hipparcos,
 OpenStreetMap ODbL, IANA tzdata PD) — full notices in `references.txt`.
 **Swiss Ephemeris (AGPL) is not distributed here**; it is used only by the

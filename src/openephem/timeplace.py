@@ -30,6 +30,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date as _date
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 from . import tzatlas
@@ -63,6 +64,29 @@ def julian_day(year: int, month: int, day: int, hour: float = 0.0,
         b = 0
     return (math.floor(365.25 * (y + 4716)) + math.floor(30.6001 * (m + 1))
             + d + b - 1524.5)
+
+
+def _check_civil(year, month, day, hour, minute, second, calendar) -> None:
+    """Reject impossible dates and times; 29 Feb follows the calendar in force."""
+    if not 1 <= month <= 12:
+        raise ValueError(f"month must be in 1..12, not {month}")
+    leap = year % 4 == 0
+    if _is_gregorian(year, month, day, calendar):
+        leap = leap and (year % 100 != 0 or year % 400 == 0)
+    days = (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month - 1]
+    if not 1 <= day <= days:
+        raise ValueError(f"day {day} is out of range for {year}-{month:02d}")
+    if not (0 <= hour < 24 and 0 <= minute < 60 and 0 <= second < 60):
+        raise ValueError(f"time {hour}:{minute}:{second} is out of range")
+
+
+def _gregorian_date(year, month, day, calendar) -> _date | None:
+    """The same day as a proleptic-Gregorian `date` (what `zoneinfo` and the atlas
+    use), or None outside the years 1..9999."""
+    ordinal = math.floor(julian_day(year, month, day, calendar=calendar) + 0.5) - 1721425
+    if not 1 <= ordinal <= _date.max.toordinal():
+        return None
+    return _date.fromordinal(ordinal)
 
 
 # --------------------------------------------------------------------------- #
@@ -112,6 +136,47 @@ def zone_offset(year, month, day, hour, minute, second, tzname, fold=0):
     assert off is not None
     dst_h = dst.total_seconds() / 3600.0 if dst is not None else 0.0
     return off.total_seconds() / 3600.0, dst_h, warnings
+
+
+# No IANA zone leaves local mean time before this year.
+_FIRST_STANDARD_YEAR = 1800
+
+
+def _local_mean_time(when: _date | None, hour, minute, second, tzname, fold,
+                     lon: float) -> float | None:
+    """The birthplace's local mean time offset (hours) if the zone was still on local
+    mean time then, else None.
+
+    tzdata's own value belongs to the zone's city. The whole-day part of that value is
+    kept, because Alaska and the Philippines once kept the opposite calendar date."""
+    zi = ZoneInfo(tzname)
+    if when is None or when.year < _FIRST_STANDARD_YEAR:
+        city_dt = datetime(_FIRST_STANDARD_YEAR, 1, 1, 12, tzinfo=zi)
+    else:
+        city_dt = datetime(when.year, when.month, when.day, hour, minute, int(second),
+                           fold=fold, tzinfo=zi)
+    city = city_dt.utcoffset()
+    if city_dt.tzname() != "LMT" or city is None:
+        return None
+    own = lon / 15.0
+    return own + 24.0 * round((city.total_seconds() / 3600.0 - own) / 24.0)
+
+
+def _offset_rule(rule: tzatlas.AtlasRule, when: _date, hour, minute, second, fold):
+    """(offset_hours, dst_hours, warnings) for an "offset" rule. A US zone-boundary rule
+    gives standard time, so the national daylight time of 1918 and 1919 is added; Chicago
+    kept exactly the national dates in those two years."""
+    assert rule.offset_hours is not None
+    if "us-zone-boundary" in rule.tags and when.year in (1918, 1919):
+        _, dst_h, w = zone_offset(when.year, when.month, when.day, hour, minute, second,
+                                  "America/Chicago", fold)
+        return rule.offset_hours + dst_h, dst_h, w
+    return rule.offset_hours, 0.0, []
+
+
+@lru_cache(maxsize=1)
+def _bundled_rules() -> tuple[tzatlas.AtlasRule, ...]:
+    return tuple(tzatlas.bundled_rules())
 
 
 def utc_offset_hours(year, month, day, hour, minute, second, tzname, fold=0):
@@ -181,13 +246,16 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
             calendar="auto", fold=0, provider="nominatim", api_key=None,
             user_agent="elpis-astrology", dst=None, atlas=None) -> ResolvedMoment:
     """date=(Y,M,D); time=(H,M[,S]) or None; give place OR lat/lon; tz optional
-    (IANA name / fixed offset / None to derive from coords).
+    (IANA name / fixed offset / None to derive from coords). Years are astronomical:
+    0 is 1 BC, -43 is 44 BC. Before a zone adopted standard time, the offset is local
+    mean time at the birthplace's longitude.
 
     dst: None = trust the zone's rules; False = force standard time (strip any
     DST tzdata applies); True = force daylight time (+1h if tzdata has none).
-    atlas: optional sequence of `tzatlas.AtlasRule` historical overrides,
-    checked (first match wins) before the IANA zone. Neither applies when tz
-    is a fixed offset - a fixed offset is already the caller's final answer."""
+    atlas: sequence of `tzatlas.AtlasRule` historical overrides; None = the
+    bundled rules, [] = none (plain tzdata). They are checked (first match wins) before the IANA zone. Neither applies when tz
+    is a fixed offset - a fixed offset is already the caller's final answer.
+    A rule that is applied always adds a warning naming it and its source."""
     if dst not in (None, True, False):
         raise ValueError("dst must be None, True or False")
     warnings: list[str] = []
@@ -217,26 +285,38 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
         parts = list(time) + [0, 0, 0]
         hour, minute, second = parts[0], parts[1], parts[2]
         time_known = True
+    _check_civil(year, month, day, hour, minute, second, calendar)
+    when = _gregorian_date(year, month, day, calendar)
 
     # 4) UTC offset
     dst_h = 0.0
+    on_lmt = False
     rule = None
     fixed = _parse_fixed_offset(tz)
     if fixed is not None:
         offset = fixed
         tz_label = f"UTC{offset:+g}"
     else:
-        when = _date(year, month, day) if 1 <= year <= 9999 else None
-        if atlas and when is not None:
-            rule = tzatlas.match(atlas, lat, lon, when)
+        if when is None and year > 1:
+            raise ValueError("dates after year 9999 need a fixed-offset tz")
+        if when is not None:
+            rule = tzatlas.match(_bundled_rules() if atlas is None else atlas, lat, lon, when)
         zone = rule.zone if (rule and rule.zone) else tz
         if rule and rule.action == "offset":
-            assert rule.offset_hours is not None
-            offset = rule.offset_hours
+            assert when is not None         # a rule only matches a real date
+            offset, dst_h, w = _offset_rule(rule, when, hour, minute, second, fold)
+            warnings += w
             tz_label = f"UTC{offset:+g}"
+        elif (lmt := _local_mean_time(when, hour, minute, second, zone, fold, lon)) is not None:
+            offset = lmt
+            tz_label = zone
+            on_lmt = True
+            warnings.append(f"before standard time in {zone}: used local mean time for the "
+                            f"birthplace's own longitude (UTC{offset:+.4f}h)")
         else:
-            offset, dst_h, w = zone_offset(year, month, day, hour, minute, second,
-                                           zone, fold)
+            assert when is not None         # out-of-range years are always local mean time
+            offset, dst_h, w = zone_offset(when.year, when.month, when.day,
+                                           hour, minute, second, zone, fold)
             warnings += w
             tz_label = zone
             if rule and rule.action == "standard" and dst_h:
@@ -244,7 +324,10 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
                 dst_h = 0.0
         if rule:
             warnings.append(f"historical atlas rule applied: {rule.name} "
-                            f"(source: {rule.source})")
+                            f"(source: {rule.source})"
+                            + (". Pass atlas=[] to use tzdata instead." if atlas is None else ""))
+            assert when is not None
+            warnings += tzatlas.map_date_warnings(rule, when)
         if dst is False and dst_h:
             offset -= dst_h
             warnings.append(f"dst=False: removed {dst_h:+g}h DST that tzdata applies "
@@ -254,9 +337,10 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
             offset += 1.0
             dst_h = 1.0
             warnings.append(f"dst=True: added +1h daylight time to {zone} standard time")
-        if rule is None and dst is None and when is not None:
+        if rule is None and dst is None and when is not None and not on_lmt:
             warnings += tzatlas.principal_city_warnings(
                 zone, when, dst_hours=dst_h, derived=derived)
+
 
     # 5) JD(UT) = JD(local civil) - offset/24  (continuous; calendar-correct)
     jd_local = julian_day(year, month, day, hour, minute, second, calendar)
@@ -264,12 +348,12 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
 
     # readable UTC for modern dates (proleptic-Gregorian datetime is safe there)
     utc_iso = None
-    if year >= 1583:
+    if year >= 1583 and when is not None:
         try:
-            local_naive = datetime(year, month, day, hour, minute, int(second))
+            local_naive = datetime(when.year, when.month, when.day, hour, minute, int(second))
             utc_dt = local_naive - timedelta(hours=offset)
             utc_iso = utc_dt.replace(tzinfo=timezone.utc).isoformat()
-        except ValueError:
+        except (ValueError, OverflowError):
             pass
 
     return ResolvedMoment(jd_ut=jd_ut, lat=lat, lon=lon, tz=tz_label,

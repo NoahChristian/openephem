@@ -134,7 +134,7 @@ def test_bundled_rules_are_additive():
         additive = False
         for lat, lon in _sample_points(r):
             for ymd in dates:
-                base = resolve(date=ymd, time=(12, 0), lat=lat, lon=lon)
+                base = resolve(date=ymd, time=(12, 0), lat=lat, lon=lon, atlas=[])
                 over = resolve(date=ymd, time=(12, 0), lat=lat, lon=lon, atlas=[r])
                 if over.offset_hours != base.offset_hours:
                     additive = True

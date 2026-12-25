@@ -57,7 +57,7 @@ def main(argv):
     for r in rules:
         lat, lon = _centroid(r)
         y, m, d = r.start.year, r.start.month, r.start.day
-        base = resolve(date=(y, m, d), time=(12, 0), lat=lat, lon=lon)
+        base = resolve(date=(y, m, d), time=(12, 0), lat=lat, lon=lon, atlas=[])
         over = resolve(date=(y, m, d), time=(12, 0), lat=lat, lon=lon, atlas=[r])
         additive = over.offset_hours != base.offset_hours
         if not additive:

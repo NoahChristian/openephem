@@ -37,3 +37,31 @@ jobs:
 
       - name: Tests + coverage gate (>=85% of the pure-computation core)
         run: python -m pytest --cov=openephem --cov-report=term-missing -q
+
+  real-ephemeris:
+    name: real ephemeris (DE440s)
+    runs-on: ubuntu-latest
+    env:
+      OPENEPHEM_TEST_EPHEMERIS: ${{ github.workspace }}/de440s.bsp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: de440s.bsp
+          key: jpl-de440s-v1
+
+      - name: Fetch DE440s (JPL, public domain, 32 MB)
+        run: |
+          test -s de440s.bsp || curl -fsSL --retry 3 -o de440s.bsp \
+            https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de440s.bsp
+
+      - name: Install openephem + test deps
+        run: python -m pip install ".[test]"
+
+      - name: Real-ephemeris tests
+        run: python -m pytest tests/test_real_ephemeris.py -q

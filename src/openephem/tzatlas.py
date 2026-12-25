@@ -24,10 +24,11 @@ principal-city history on faith. This module provides:
    be a principal-city extrapolation, so callers can verify instead of silently
    trusting it.
 
-No rules are bundled yet: every rule must carry a primary source (statute,
-ordinance, newspaper notice). Commercial atlases (e.g. Shanks/ACS) are
-copyrighted and may not be transcribed into this MIT package. Callers pass their
-own vetted rules via `resolve(atlas=[...])`.
+`bundled_rules()` loads the rules shipped in `data/tzatlas/`. `resolve()` applies them
+by default, with a warning; `resolve(atlas=...)` replaces them with a caller's own
+rules, or with none (`atlas=[]`). Every rule must carry a primary
+source (statute, ordinance, newspaper notice). Commercial atlases (e.g. Shanks/ACS)
+are copyrighted and may not be transcribed into this MIT package.
 """
 
 from __future__ import annotations
@@ -61,6 +62,10 @@ def is_us_zone(tzname: str) -> bool:
     return tzname in US_ZONES or tzname.startswith(US_ZONE_PREFIXES)
 
 
+# Rules traced from one dated map, by tag: the date the map shows.
+MAP_DATES = {"nbs-c406": date(1935, 3, 20)}
+
+
 @dataclass(frozen=True)
 class AtlasRule:
     """One historical civil-time fact for a region and local date range.
@@ -70,7 +75,10 @@ class AtlasRule:
         repeat). Exactly one of ``bbox`` / ``polygon`` must be set.
     start / end: local civil dates, inclusive start, exclusive end.
     action:
-        "offset"   - clocks ran at ``offset_hours`` (local - UTC), no DST.
+        "offset"   - clocks ran at ``offset_hours`` (local - UTC), no DST. The one
+                     exception: `resolve` adds the national daylight time of 1918 and
+                     1919 to rules tagged "us-zone-boundary", which give a zone's
+                     standard offset.
         "standard" - clocks ran on the *standard* offset of the IANA zone in
                      effect (``zone`` if given, else the resolved zone); any DST
                      tzdata applies for that date is removed.
@@ -89,6 +97,7 @@ class AtlasRule:
     zone: str | None = None
     note: str = ""
     tags: tuple[str, ...] = field(default_factory=tuple)
+    as_of: date | None = None       # date of the source, when it is a snapshot (a map)
 
     def __post_init__(self):
         if (self.bbox is None) == (self.polygon is None):
@@ -147,19 +156,32 @@ def match(rules, lat: float, lon: float, when: date | datetime) -> AtlasRule | N
     return None
 
 
+def map_date_warnings(rule: AtlasRule, when: date) -> list[str]:
+    """Warn when a rule traced from a dated map is used for a different year."""
+    if rule.as_of is None or when.year == rule.as_of.year:
+        return []
+    return [f"zone boundary taken from a map dated {rule.as_of.isoformat()}, not from {when.year}: "
+            "boundaries were changed from time to time, so verify the zone for a birthplace "
+            "near one."]
+
+
 def _rule_from_dict(d: dict) -> AtlasRule:
     """Build one AtlasRule from a plain dict (a JSON rule object).
 
     Dates are ISO strings (``"YYYY-MM-DD"``). The region is either
     ``"bbox": [min_lat, min_lon, max_lat, max_lon]`` or
     ``"polygon": [[lat, lon], ...]``. An optional ``"source_url"`` is appended to the
-    required ``"source"`` citation. Unknown keys are ignored."""
+    required ``"source"`` citation. ``"as_of"`` is the date of a map source; a tag listed
+    in ``MAP_DATES`` supplies it when absent. Unknown keys are ignored."""
     source = d["source"]
     if d.get("source_url"):
         source = f"{source} <{d['source_url']}>"
     bbox = tuple(d["bbox"]) if d.get("bbox") is not None else None
     polygon = (tuple((float(a), float(b)) for a, b in d["polygon"])
                if d.get("polygon") is not None else None)
+    tags = tuple(d.get("tags", ()))
+    as_of = (date.fromisoformat(d["as_of"]) if d.get("as_of")
+             else next((MAP_DATES[t] for t in tags if t in MAP_DATES), None))
     return AtlasRule(
         name=d["name"],
         start=date.fromisoformat(d["start"]),
@@ -171,7 +193,8 @@ def _rule_from_dict(d: dict) -> AtlasRule:
         offset_hours=d.get("offset_hours"),
         zone=d.get("zone"),
         note=d.get("note", ""),
-        tags=tuple(d.get("tags", ())),
+        tags=tags,
+        as_of=as_of,
     )
 
 
@@ -192,8 +215,8 @@ def load_rules(data) -> list[AtlasRule]:
 def bundled_rules(*, tags: tuple[str, ...] | None = None) -> list[AtlasRule]:
     """The atlas rules bundled with openephem (``openephem/data/tzatlas/*.json``).
 
-    These are **opt-in**: pass the list to ``resolve(atlas=...)``; openephem never
-    applies them on its own. Every bundled rule is tied to a primary source (statute,
+    ``resolve()`` applies these by default. To add rules of your own, pass
+    ``atlas=[*my_rules, *bundled_rules()]``; ``atlas=[]`` applies none. Every bundled rule is tied to a primary source (statute,
     ordinance, Federal Register order). ``tags`` optionally keeps only rules carrying
     at least one of the given tags. Returns ``[]`` when nothing is bundled yet."""
     root = _res.files("openephem").joinpath("data").joinpath("tzatlas")

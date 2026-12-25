@@ -8,7 +8,7 @@ including shared/cPanel hosting behind the WordPress/WooCommerce site.
 Endpoints
 ---------
 GET  /health            -> {"status":"ok"}
-POST /chart             -> JSON body -> chart JSON (+ "svg" unless svg=false)
+POST /chart             -> JSON body -> chart JSON (+ "svg" if svg=true)
 POST /chart.svg         -> JSON body -> image/svg+xml
 
 Request body (JSON):
@@ -23,7 +23,11 @@ Request body (JSON):
       "svg": true, "theme": "auto"
     }
 
-Run:  python service.py --port 8080
+The ephemeris file and the asteroid kernel folder are server settings (--de440,
+--kernel-dir). A request that names either is refused: Skyfield opens the path it
+is given and downloads it when it is a URL.
+
+Run:  openephem-serve --port 8080
 Security: bind to localhost and put behind the web server / a reverse proxy;
 add auth there. This service performs no auth itself.
 """
@@ -38,6 +42,7 @@ from . import chart as chartmod
 from . import timeplace as tp
 
 MAX_BODY = 64 * 1024
+SERVER_ONLY = ("de440", "kernel_dir")      # file locations: never taken from a request
 
 
 def _render_svg(chart, theme, title):
@@ -51,7 +56,11 @@ def _render_svg(chart, theme, title):
     return render_svg(chart, theme=theme, title=title)
 
 
-def build_chart(req: dict) -> dict:
+def build_chart(req: dict, *, de440: str = "de440.bsp",
+                kernel_dir: str = "./kernels") -> dict:
+    refused = [k for k in SERVER_ONLY if k in req]
+    if refused:
+        raise ValueError(f"{', '.join(refused)}: set on the server, not in a request")
     if "date" not in req:
         raise ValueError("'date' [Y,M,D] is required")
     resolved = tp.resolve(
@@ -69,8 +78,8 @@ def build_chart(req: dict) -> dict:
     return chartmod.assemble(
         resolved,
         house_system=req.get("house_system", "Placidus"),
-        de440=req.get("de440", "de440.bsp"),
-        kernel_dir=req.get("kernel_dir", "./kernels"),
+        de440=de440,
+        kernel_dir=kernel_dir,
         include_minor_aspects=bool(req.get("include_minor_aspects", False)),
         zodiac=req.get("zodiac", "tropical"),
         ayanamsa=req.get("ayanamsa", "lahiri"),
@@ -79,6 +88,8 @@ def build_chart(req: dict) -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ElpisChart/1.0"
+    de440 = "de440.bsp"             # overridden per server by create_server()
+    kernel_dir = "./kernels"
 
     def _send(self, code, payload, ctype="application/json"):
         body = payload if isinstance(payload, (bytes, bytearray)) else \
@@ -109,13 +120,15 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             return self._send(400, {"error": f"bad request: {exc}"})
         try:
-            chart = build_chart(req)
+            chart = build_chart(req, de440=self.de440, kernel_dir=self.kernel_dir)
         except Exception as exc:  # noqa: BLE001
             return self._send(400, {"error": str(exc)})
 
         if path == "/chart.svg":
             try:
                 svg = _render_svg(chart, req.get("theme", "auto"), req.get("title"))
+            except ValueError as exc:       # e.g. an unknown theme name
+                return self._send(400, {"error": str(exc)})
             except RuntimeError as exc:
                 return self._send(501, {"error": str(exc)})
             return self._send(200, svg.encode("utf-8"), ctype="image/svg+xml")
@@ -124,6 +137,8 @@ class Handler(BaseHTTPRequestHandler):
             if req.get("svg", False):   # rendering is optional; requires ephemvis
                 try:
                     out["svg"] = _render_svg(chart, req.get("theme", "auto"), req.get("title"))
+                except ValueError as exc:
+                    return self._send(400, {"error": str(exc)})
                 except RuntimeError as exc:
                     out["svg_error"] = str(exc)
             return self._send(200, out)
@@ -133,16 +148,19 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def create_server(host="127.0.0.1", port=8080):
-    return ThreadingHTTPServer((host, port), Handler)
+def create_server(host="127.0.0.1", port=8080, *, de440="de440.bsp", kernel_dir="./kernels"):
+    handler = type("Handler", (Handler,), {"de440": de440, "kernel_dir": kernel_dir})
+    return ThreadingHTTPServer((host, port), handler)
 
 
 def main():
     ap = argparse.ArgumentParser(description="Natal chart HTTP API (stdlib).")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--de440", default="de440.bsp", help="planetary ephemeris (.bsp) to use")
+    ap.add_argument("--kernel-dir", default="./kernels", help="folder of asteroid kernels")
     args = ap.parse_args()
-    srv = create_server(args.host, args.port)
+    srv = create_server(args.host, args.port, de440=args.de440, kernel_dir=args.kernel_dir)
     print(f"chart API on http://{args.host}:{args.port}  (POST /chart, /chart.svg; GET /health)")
     try:
         srv.serve_forever()

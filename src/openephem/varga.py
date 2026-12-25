@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 
 from . import vedic as _v
+from .houses import whole_sign_cusps
 
 # The classical sixteen divisions (Ṣoḍaśavarga). Names for labels/consumers.
 VARGA_NAMES = {
@@ -167,10 +168,13 @@ def varga_longitude(lon: float, division: int) -> float:
 
 
 def varga_chart(chart: dict, division: int) -> dict:
-    """Return a copy of ``chart`` with every body and the Ascendant re-mapped to ``division``.
+    """Return a copy of ``chart`` with every body and angle re-mapped to ``division``.
 
     Longitudes become divisional longitudes and ``sign`` the divisional rāśi; nakṣatra (a D-1
-    notion) is dropped. A ``varga`` tag records the division. Expects a **sidereal** chart."""
+    notion) is dropped. Beyond D-1, the houses become whole signs from the divisional
+    Ascendant (``cusps`` is ``None`` without one) and the aspect lists are emptied, because
+    both described D-1 positions. Time-lord blocks are natal and are kept as they are.
+    A ``varga`` tag records the division. Expects a **sidereal** chart."""
     out = copy.deepcopy(chart)
     for b in (out.get("bodies") or {}).values():
         if "lon" in b:
@@ -178,9 +182,17 @@ def varga_chart(chart: dict, division: int) -> dict:
             b["sign"] = _v.rashi(b["lon"])
             b.pop("nakshatra", None)
             b.pop("deg_in_sign", None)
-    ang = out.get("angles")
-    if ang and ang.get("asc") is not None:
-        ang["asc"] = varga_longitude(ang["asc"], division)
+    ang = out.get("angles") or {}
+    for k, v in ang.items():
+        if v is not None:
+            ang[k] = varga_longitude(v, division)
+    if division != 1:
+        asc = ang.get("asc")
+        out["cusps"] = None if asc is None else whole_sign_cusps(asc)
+        out["house_system"] = None if asc is None else "WholeSign"
+        out["aspects"] = []
+        if "star_aspects" in out:
+            out["star_aspects"] = []
     out["varga"] = {"division": division, "name": VARGA_NAMES.get(division, f"D-{division}")}
     return out
 

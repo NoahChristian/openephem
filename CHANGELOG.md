@@ -6,6 +6,49 @@ All notable changes to **openephem** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-25
+
+### Security
+- **The HTTP service no longer takes file locations from a request.** `de440` and `kernel_dir`
+  in a request body are refused with a 400; set them with `openephem-serve --de440` /
+  `--kernel-dir` (or `create_server(de440=, kernel_dir=)`). A URL sent as `de440` used to be
+  downloaded to the server's disk.
+
+### Fixed
+- **Charts are JSON-serializable.** `aspects[].applying` was a `numpy.bool`, so `json.dumps(chart)`
+  failed and `POST /chart` dropped the connection. Every number in a chart is now a plain float.
+- **Sect** comes from the Sun's position relative to the Ascendant-Descendant axis, not its house
+  number. Whole Sign charts with the Sun in the rising or setting sign could get the wrong sect,
+  which changed Fortune, firdaria, releasing and decennials.
+- **Vertex** in the southern hemisphere: the sign of the latitude was dropped.
+- **Lot of Victory** was reversed; it is Asc + Jupiter - Spirit by day.
+- **Lots with a missing planet** are omitted with a warning. The planet was counted as 0 Aries.
+- **Sidereal Whole Sign cusps** are sign boundaries, taken from the sidereal Ascendant.
+- **Sidereal longitudes** have nutation removed (up to about 17"), matching swisseph.
+  `ayanamsa.value` now includes nutation, so it still equals tropical minus sidereal longitude.
+  `vedic.ayanamsa()` stays the mean value; `vedic.true_ayanamsa()` is new.
+- **`varga_chart()`** no longer keeps D-1 cusps, MC and aspects: angles are re-mapped, cusps are
+  whole signs from the divisional Ascendant, and the aspect lists are empty.
+- **Early dates.** `resolve()` accepts BC years and Julian 29 February with a named zone. Before a
+  zone adopted standard time it uses local mean time at the birthplace, not the zone's city.
+  Julian-calendar dates are converted before the zone lookup, and impossible dates are rejected.
+- **NBS Circular 406 rules** now include the national daylight time of 1918 and 1919. Summer
+  births then were an hour off.
+- **The HTTP service returns a 400 when the renderer rejects a request**, such as a misspelled
+  theme. The error was not caught, so the connection dropped.
+- `cross_aspects()` no longer fails on charts that include points or lots.
+- `schema.py`, the README quick start and several docstrings now match the code.
+
+### Changed
+- **`resolve()` applies the bundled `tzatlas` rules by default**, with a warning naming the rule and
+  its source. They were opt-in. Charts for births from 1915 to 1966 in the covered US areas can
+  move by an hour or more. Pass `atlas=[]` for plain tzdata; a fixed-offset `tz` still wins.
+
+### Added
+- A warning when a rule traced from a dated map is used for another year.
+- A CI job that builds charts from JPL's DE440s, including a southern and a sidereal Whole Sign one.
+- `validation/generate_oracle.py --lat/--lon`, so parity can be run for any birthplace.
+
 ## [0.5.0] — 2026-10-05
 
 ### Added
@@ -164,7 +207,8 @@ Initial public release.
 - CI gates: ruff (lint) + mypy (types) + pytest with an 85% coverage gate on the
   pure-computation core, on Python 3.10–3.13 (Linux) and 3.12 (Windows).
 
-[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.6.0
 [0.5.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.5.0
 [0.4.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.4.0
 [0.3.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.3.0

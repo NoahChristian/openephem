@@ -155,19 +155,19 @@ def cross_aspects(chart_a: dict, chart_b: dict, *, orb: float = 5.0,
     found = between(bodies_a, bodies_b, include_minor=include_minor, orbs=flat,
                     luminary_bonus=luminary_bonus, label_a=label_a, label_b=label_b)
     return [{"a": a.a, "b": a.b, "aspect": a.aspect, "angle": a.angle,
-             "orb": round(a.orb, 3), "applying": a.applying,
+             "orb": round(float(a.orb), 3), "applying": a.applying,
              "chart_a": a.chart_a, "chart_b": a.chart_b} for a in found]
 
 
 def _applying(ba, bb, la, lb, angle, dt=0.01):
     """Applying if the |orb| is decreasing. Needs both speeds; else None."""
-    if not ba or not bb or "speed" not in ba or "speed" not in bb:
-        return None
+    if not ba or not bb or ba.get("speed") is None or bb.get("speed") is None:
+        return None                 # chart points and lots carry speed=None
     la2 = la + ba["speed"] * dt
     lb2 = lb + bb["speed"] * dt
     orb_now = abs(_sep(la, lb) - angle)
     orb_next = abs(_sep(la2, lb2) - angle)
-    return orb_next < orb_now
+    return bool(orb_next < orb_now)     # numpy.bool is not JSON-serializable
 
 
 if __name__ == "__main__":

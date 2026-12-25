@@ -18,7 +18,7 @@ def test_ayanamsa_precession_rate():
 
 
 def test_to_sidereal():
-    ay = vedic.ayanamsa(J2000, "lahiri")
+    ay = vedic.true_ayanamsa(J2000, "lahiri")
     assert abs(vedic.to_sidereal(100.0, J2000, "lahiri") - (100.0 - ay) % 360.0) < 1e-9
 
 

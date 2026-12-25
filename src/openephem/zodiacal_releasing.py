@@ -42,23 +42,41 @@ _TOTAL = sum(LESSER_YEARS)      # 211
 LOT_NAMES = ("fortune", "spirit", "eros", "necessity", "courage", "victory", "nemesis")
 
 
-def hermetic_lots(sect: str, asc: float, sun: float, moon: float, mercury: float,
-                  venus: float, mars: float, jupiter: float, saturn: float) -> dict:
+# the planet each derived lot needs besides the Ascendant, Sun and Moon
+LOT_PLANET = {"eros": "Venus", "necessity": "Mercury", "courage": "Mars",
+              "victory": "Jupiter", "nemesis": "Saturn"}
+
+
+def hermetic_lots(sect: str, asc: float, sun: float, moon: float,
+                  mercury: float | None = None, venus: float | None = None,
+                  mars: float | None = None, jupiter: float | None = None,
+                  saturn: float | None = None) -> dict:
     """The seven Hermetic Lots (ecliptic longitudes), sect-aware. Fortune and Spirit are
-    the primaries; the other five are built from them (Eros/Victory from Spirit,
-    Necessity/Courage/Nemesis from Fortune)."""
+    the primaries; the other five are built from them. By day (reversed by night):
+
+        Eros = Asc + Venus - Spirit          Victory = Asc + Jupiter - Spirit
+        Necessity = Asc + Fortune - Mercury  Courage = Asc + Fortune - Mars
+        Nemesis = Asc + Fortune - Saturn
+
+    A lot whose planet is ``None`` is left out of the result."""
     day = sect == "day"
 
     def L(a, b):                      # Asc + (a - b) by day, Asc + (b - a) by night
         return (asc + (a - b) if day else asc + (b - a)) % 360.0
 
     fortune, spirit = L(moon, sun), L(sun, moon)
-    return {
-        "fortune": fortune, "spirit": spirit,
-        "eros": L(venus, spirit), "necessity": L(fortune, mercury),
-        "courage": L(fortune, mars), "victory": L(spirit, jupiter),
-        "nemesis": L(fortune, saturn),
-    }
+    lots = {"fortune": fortune, "spirit": spirit}
+    if venus is not None:
+        lots["eros"] = L(venus, spirit)
+    if mercury is not None:
+        lots["necessity"] = L(fortune, mercury)
+    if mars is not None:
+        lots["courage"] = L(fortune, mars)
+    if jupiter is not None:
+        lots["victory"] = L(jupiter, spirit)
+    if saturn is not None:
+        lots["nemesis"] = L(fortune, saturn)
+    return lots
 
 
 def lot(kind: str, sect: str, asc: float, sun: float, moon: float) -> float:

@@ -2,8 +2,10 @@
 """
 vedic.py — sidereal zodiac (ayanamsa) + nakshatras for Vedic/Jyotisha.  [SHIP]
 
-Sidereal longitude = tropical longitude - ayanamsa. The ayanamsa is precession
+Sidereal longitude = tropical longitude - ayanamsa. The mean ayanamsa is precession
 (shared across systems) plus a per-system constant fixing the sidereal zero point.
+Apparent tropical longitudes also carry nutation in longitude (up to about 17"),
+which the sidereal zodiac does not, so it is subtracted along with the ayanamsa.
 Coefficients fit offline vs swisseph (facts); matches swisseph to < 0.2" over
 0-2500. Pure stdlib.
 
@@ -13,6 +15,8 @@ Coefficients fit offline vs swisseph (facts); matches swisseph to < 0.2" over
 """
 
 from __future__ import annotations
+
+from .houses import nutation as _nutation
 
 # ayanamsa(T) = C0 + C1*T + C2*T^2, T = Julian centuries (TT~UT) from J2000.
 # C1/C2 are the shared precession terms; C0 is the J2000 ayanamsa per system.
@@ -42,16 +46,22 @@ _PADA_WIDTH = _NAK_WIDTH / 4.0  # 3 deg 20'
 
 
 def ayanamsa(jd_ut: float, system: str = "lahiri") -> float:
-    """Ayanamsa in degrees for the given system at JD(UT)."""
+    """Mean ayanamsa in degrees (no nutation) for the given system at JD(UT)."""
     if system not in AYANAMSA_C0:
         raise KeyError(f"unknown ayanamsa {system!r}; choose from {AYANAMSAS}")
     T = (jd_ut - 2451545.0) / 36525.0
     return AYANAMSA_C0[system] + _AYA_C1 * T + _AYA_C2 * T * T
 
 
+def true_ayanamsa(jd_ut: float, system: str = "lahiri") -> float:
+    """Mean ayanamsa plus nutation in longitude: the full offset between an apparent
+    tropical longitude of date and the sidereal longitude."""
+    return ayanamsa(jd_ut, system) + _nutation(jd_ut)[0]
+
+
 def to_sidereal(tropical_lon: float, jd_ut: float, system: str = "lahiri") -> float:
-    """Convert a tropical ecliptic longitude to sidereal (Vedic) longitude."""
-    return (tropical_lon - ayanamsa(jd_ut, system)) % 360.0
+    """Convert an apparent tropical longitude of date to sidereal (Vedic) longitude."""
+    return (tropical_lon - true_ayanamsa(jd_ut, system)) % 360.0
 
 
 def nakshatra(sidereal_lon: float) -> tuple[int, str, int]:

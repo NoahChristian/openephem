@@ -21,10 +21,8 @@ Conventions matched to swisseph default calc_ut:
     Jupiter/Saturn; run_parity.py quantifies it — treat as a known convention,
     not a bug.
 
-NOT yet implemented (definitional points needing osculating-element work to match
-swisseph exactly): TrueNode (osculating node) and OscuLilith (osculating apogee).
-They raise NotImplementedError; run_parity.py skips them with a note. Mean node /
-mean Lilith ARE implemented and validated.
+TrueNode and OscuLilith come from the Moon's osculating orbit; the mean node and mean
+Lilith are analytic. All four are validated by run_parity.py.
 
     pip install skyfield          # pulls numpy + jplephem + sgp4
     python planets_skyfield.py    # demo
@@ -159,18 +157,13 @@ class SkyfieldPlanetEngine:
 
         From the Moon's geocentric osculating orbit: the ascending node is the
         direction k x h (h = specific angular momentum); Lilith is the apogee
-        direction (-eccentricity vector). Elements are formed in the J2000 mean
-        ecliptic (Skyfield frame) and the resulting longitudes precessed to the
-        equinox of date via the accumulated precession p_A (IAU2006).
-
-        FIRST PASS — validated against swisseph by run_parity.py. If it exceeds
-        the node/Lilith tolerance, refine the frame handling (of-date ecliptic +
-        nutation) rather than the J2000+precession approximation used here."""
+        direction (-eccentricity vector). Elements are formed in Skyfield's ecliptic
+        frame of date, so no precession is added. Validated by run_parity.py."""
         import numpy as np
         from skyfield.framelib import ecliptic_frame
         t = self._t(jd_ut)
         g = (self._moon - self._earth).at(t)               # geocentric, ICRF
-        r_d, v_d = g.frame_xyz_and_velocity(ecliptic_frame)  # J2000 mean ecliptic
+        r_d, v_d = g.frame_xyz_and_velocity(ecliptic_frame)  # ecliptic of date
         r = np.array(r_d.au)
         v = np.array(v_d.au_per_d)
         h = np.cross(r, v)                                  # angular momentum

@@ -39,6 +39,13 @@ def _house_of(lon: float, cusps) -> int:
     return 12
 
 
+def _sect(sun_lon: float, asc: float) -> str:
+    """'day' when the Sun is above the horizon, i.e. on the Descendant-to-Ascendant half
+    of the ecliptic. House numbers cannot decide this: a Whole Sign 1st or 7th house
+    lies on both sides of the horizon."""
+    return "day" if (sun_lon - asc) % 360.0 >= 180.0 else "night"
+
+
 def _dispatch_lon(name, jd, planet_eng, asteroid_eng, hypo_eng=None):
     """Ecliptic longitude of an *ephemeris* body (planet/asteroid/hypothetical)."""
     from . import bodies as _B
@@ -123,8 +130,8 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
                 continue
             lp = _dispatch_lon(name, jd + 0.5, planet_eng, asteroid_eng, hypo_eng)
             lm = _dispatch_lon(name, jd - 0.5, planet_eng, asteroid_eng, hypo_eng)
-            speed = _unwrap(lp - lm) if (lp is not None and lm is not None) else None
-            l0 %= 360.0
+            speed = float(_unwrap(lp - lm)) if (lp is not None and lm is not None) else None
+            l0 = float(l0) % 360.0      # engines return numpy scalars; the chart holds plain floats
             positions[name] = {
                 "lon": l0,
                 "speed": speed,
@@ -155,7 +162,7 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
 
     # -- chart points & lots (added AFTER aspects: shown as bodies, not aspected) --
     def _store(nm, lonv):
-        lonv %= 360.0
+        lonv = float(lonv) % 360.0
         positions[nm] = {"lon": lonv, "speed": None, "retro": False,
                          "sign": _SIGNS[int(lonv // 30)], "deg_in_sign": round(lonv % 30.0, 3)}
 
@@ -194,14 +201,15 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
 
     for name in lot_bodies:
         if name == "PartOfFortune":
-            if not (angles and cusps and "Sun" in positions and "Moon" in positions):
+            if not (angles and "Sun" in positions and "Moon" in positions):
                 warnings.append("PartOfFortune: needs houses + Sun + Moon selected")
                 continue
             asc_l, sun_l = angles["asc"], positions["Sun"]["lon"]
             moon_l = positions["Moon"]["lon"]
-            day = _house_of(sun_l, cusps) >= 7          # Sun above the horizon = diurnal
+            sect = _sect(sun_l, asc_l)
+            day = sect == "day"
             _store(name, (asc_l + moon_l - sun_l) if day else (asc_l + sun_l - moon_l))
-            positions[name]["sect"] = "day" if day else "night"
+            positions[name]["sect"] = sect
 
     if star_bodies:
         from . import fixed_stars as _FS
@@ -227,7 +235,7 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         _conj = [_a for _a in _aspects.between(_sp, _bp, orbs={"conjunction": star_orb},
                                                luminary_bonus=0.5) if _a.aspect == "conjunction"]
         _conj.sort(key=lambda a: abs(a.orb))          # Aspect.orb is float -> type-clean
-        star_aspects = [{"star": a.a, "body": a.b, "orb": round(a.orb, 3)} for a in _conj]
+        star_aspects = [{"star": a.a, "body": a.b, "orb": round(float(a.orb), 3)} for a in _conj]
 
     result = {
         "jd_ut": jd,
@@ -240,16 +248,17 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         "cusps": cusps,
         "bodies": positions,
         "aspects": [{"a": a.a, "b": a.b, "aspect": a.aspect, "angle": a.angle,
-                     "orb": round(a.orb, 3), "applying": a.applying} for a in asp],
+                     "orb": round(float(a.orb), 3), "applying": a.applying} for a in asp],
         "warnings": warnings,
     }
     if star_bodies:
         result["star_aspects"] = star_aspects
 
-    # Sidereal (Vedic): shift every longitude by the ayanamsa. Aspects are
-    # separation-based, hence invariant, so they carry over unchanged.
+    # Sidereal (Vedic): shift every longitude by the ayanamsa + nutation. Aspects are
+    # separation-based, hence invariant, so they carry over unchanged. Whole Sign cusps
+    # are sign boundaries, so they are rebuilt from the sidereal Ascendant, not shifted.
     if zodiac == "sidereal":
-        ay = _vedic.ayanamsa(jd, ayanamsa)
+        ay = _vedic.true_ayanamsa(jd, ayanamsa)
         result["zodiac"] = "sidereal"
         result["ayanamsa"] = {"system": ayanamsa, "value": round(ay, 6)}
         for b in positions.values():
@@ -261,8 +270,10 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
             b["nakshatra"] = {"index": ni, "name": nn, "pada": pada}
         if angles:
             result["angles"] = {k: (v - ay) % 360.0 for k, v in angles.items()}
-        if cusps:
-            result["cusps"] = [(c - ay) % 360.0 for c in cusps]
+        if angles and cusps:
+            result["cusps"] = (_houses.whole_sign_cusps(result["angles"]["asc"])
+                               if house_system == "WholeSign"
+                               else [(c - ay) % 360.0 for c in cusps])
 
     # -- profections (pure computation; whole-sign from the Ascendant) --
     # Added last so it uses the active-zodiac (tropical/sidereal) Ascendant. Needs
@@ -307,13 +318,14 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
     # -- firdaria (Persian time-lords; pure computation; needs sect from the chart) --
     if firdaria_as_of is not None:
         sun_p = positions.get("Sun")
-        if sun_p is None or not result.get("cusps"):
+        asc_lon = (result.get("angles") or {}).get("asc")
+        if sun_p is None or asc_lon is None:
             warnings.append("firdaria omitted: needs a known birth time "
-                            "(Sun + houses to determine sect)")
+                            "(Sun + Ascendant to determine sect)")
         else:
             from . import firdaria as _fir
             from . import profections as _prof
-            sect = "day" if _house_of(sun_p["lon"], result["cusps"]) >= 7 else "night"
+            sect = _sect(sun_p["lon"], asc_lon)
             jd_birth_local = jd + (resolved.offset_hours or 0.0) / 24.0
             if isinstance(firdaria_as_of, (list, tuple)):
                 y, m, d = (list(firdaria_as_of) + [1, 1])[:3]
@@ -327,23 +339,26 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
     if releasing_as_of is not None:
         ang = result.get("angles") or {}
         sun_p, moon_p = positions.get("Sun"), positions.get("Moon")
-        if ang.get("asc") is None or sun_p is None or moon_p is None or not result.get("cusps"):
+        if ang.get("asc") is None or sun_p is None or moon_p is None:
             warnings.append("zodiacal releasing omitted: needs a known birth time "
                             "(Ascendant + Sun/Moon)")
         else:
             from . import profections as _prof
             from . import zodiacal_releasing as _zr
-            sect = "day" if _house_of(sun_p["lon"], result["cusps"]) >= 7 else "night"
+            sect = _sect(sun_p["lon"], ang["asc"])
 
             def _lon(nm):
                 pp = positions.get(nm)
-                return pp["lon"] if pp else 0.0
+                return pp["lon"] if pp else None
 
             lots = _zr.hermetic_lots(sect, ang["asc"], sun_p["lon"], moon_p["lon"],
                                      _lon("Mercury"), _lon("Venus"), _lon("Mars"),
                                      _lon("Jupiter"), _lon("Saturn"))
             chosen = lots.get(releasing_lot)
-            if chosen is None:
+            if chosen is None and releasing_lot in _zr.LOT_PLANET:
+                warnings.append(f"zodiacal releasing omitted: the Lot of {releasing_lot.title()} "
+                                f"needs {_zr.LOT_PLANET[releasing_lot]} among the computed bodies")
+            elif chosen is None:
                 warnings.append(f"zodiacal releasing: unknown lot {releasing_lot!r} "
                                 f"(one of {', '.join(_zr.LOT_NAMES)})")
             else:
@@ -362,8 +377,7 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
         ang = result.get("angles") or {}
         sun_p, moon_p = positions.get("Sun"), positions.get("Moon")
         need_lot = decennials_start is None
-        if need_lot and (ang.get("asc") is None or sun_p is None or moon_p is None
-                         or not result.get("cusps")):
+        if need_lot and (ang.get("asc") is None or sun_p is None or moon_p is None):
             warnings.append("decennials omitted: needs a known birth time "
                             "(Ascendant + Sun/Moon) to find the Lot of Fortune's ruler, "
                             "or pass decennials_start=")
@@ -375,7 +389,7 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
                 start_planet = decennials_start
             else:
                 assert sun_p is not None and moon_p is not None   # guarded by need_lot above
-                sect = "day" if _house_of(sun_p["lon"], result["cusps"]) >= 7 else "night"
+                sect = _sect(sun_p["lon"], ang["asc"])
                 fortune = _zr.lot("fortune", sect, ang["asc"], sun_p["lon"], moon_p["lon"])
                 start_planet = _prof.DOMICILE_RULER[_zr.SIGNS[int(fortune // 30) % 12]]
             if start_planet not in _dec.MINOR_YEARS:
@@ -419,7 +433,7 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
                                    levels=vimshottari_levels)
             # record which ayanamsa fixed the nakshatra (a tropical chart has no ayanamsa field)
             vim["ayanamsa"] = {"system": ayanamsa,
-                               "value": round(_vedic.ayanamsa(jd, ayanamsa), 6)}
+                               "value": round(_vedic.true_ayanamsa(jd, ayanamsa), 6)}
 
             # natal placement of each daśā lord (positional data, not interpretation), in the
             # chart's active zodiac — Rāhu = the north node, Ketu = its opposite point.

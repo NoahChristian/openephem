@@ -1,5 +1,5 @@
 {
-  "note": "Bundled, opt-in tzatlas rules. Every rule cites a primary source (statute/ordinance/Federal Register/ICC/DOT order or an official standard-time map) and must be ADDITIVE vs default tzdata. Cases tzdata already handles (e.g. Indiana's 1938 Central status, already in America/Indiana/*) do not belong here. See README.md.",
+  "note": "Bundled tzatlas rules, applied by default. Every rule cites a primary source (statute/ordinance/Federal Register/ICC/DOT order or an official standard-time map) and must be ADDITIVE vs default tzdata. Cases tzdata already handles (e.g. Indiana's 1938 Central status, already in America/Indiana/*) do not belong here. See README.md.",
   "rules": [
     {
       "name": "North Dakota on Central Standard Time, 1946-1966",

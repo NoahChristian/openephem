@@ -10,8 +10,14 @@ All longitudes are ecliptic longitude in degrees [0, 360). `angles` and `cusps`
 are `None` for an unknown birth time (houseless chart).
 
     ChartResult = {
+      "jd_ut":    float,                       # Julian Day (UT) of the moment
+      "utc":      str | None,                  # ISO UTC time; None before 1583
+      "lat": float, "lon": float,              # birthplace, degrees (east/north positive)
+      "tz":       str, "offset_hours": float,  # zone label; local - UTC
       "zodiac":   "tropical" | "sidereal",
-      "ayanamsa": float | None,               # degrees, sidereal only
+      "house_system": str | None,              # None for a houseless chart
+      "ayanamsa": {"system": name, "value": float} | absent,  # sidereal only; value (deg,
+                                               #   nutation included) = tropical - sidereal lon
       "angles":   {"asc": float, "mc": float, "vertex": float,
                    "east_point": float, "coasc": float} | None,  # coasc = Koch co-ascendant
       "cusps":    [float] * 12 | None,         # house cusp longitudes, cusp[0] = 1st
@@ -138,10 +144,12 @@ are `None` for an unknown birth time (houseless chart).
       "lon":       float,                      # ecliptic longitude, degrees
       "lat":       float,                      # optional, ecliptic latitude
       "retro":     bool,                       # retrograde
-      "speed":     float,                      # optional, deg/day
-      "sign":      str,   "sign_deg": float,   # optional convenience fields
+      "speed":     float | None,               # deg/day; None for points, lots and stars
+      "sign":      str,   "deg_in_sign": float,  # optional convenience fields
       "house":     int,                        # optional, 1-12
-      "nakshatra": str,   "pada": int,         # optional, sidereal only
+      "nakshatra": {"index": int, "name": str, "pada": int},  # optional, sidereal only
+      "sect":      "day" | "night",            # PartOfFortune only
+      "kind":      "star",                     # fixed stars only
     }
 
     Aspect = {
@@ -152,7 +160,7 @@ are `None` for an unknown birth time (houseless chart).
                                                #  | "sesquiquadrate" | "quintile"
       "angle":  float,                         # exact angle of the aspect (deg)
       "orb":    float,                         # signed orb (deg); +applying / -separating sign varies
-      "applying": bool,                        # optional
+      "applying": bool | None,                 # None when a speed is unknown
     }
 
 SCHEMA_VERSION is bumped on any breaking change to this shape (additive fields are
@@ -172,16 +180,26 @@ ASPECTS = (
 try:  # typed views are best-effort; the runtime value is always a plain dict
     from typing import TypedDict
 
+    class Nakshatra(TypedDict, total=False):
+        index: int
+        name: str
+        pada: int
+
+    class Ayanamsa(TypedDict, total=False):
+        system: str
+        value: float
+
     class Body(TypedDict, total=False):
         lon: float
         lat: float
         retro: bool
-        speed: float
+        speed: float | None
         sign: str
-        sign_deg: float
+        deg_in_sign: float
         house: int
-        nakshatra: str
-        pada: int
+        nakshatra: Nakshatra
+        sect: str
+        kind: str
 
     class Aspect(TypedDict, total=False):
         a: str
@@ -189,7 +207,7 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         aspect: str
         angle: float
         orb: float
-        applying: bool
+        applying: bool | None
 
     class Angles(TypedDict, total=False):
         asc: float
@@ -304,12 +322,20 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         timeline: list
 
     class ChartResult(TypedDict, total=False):
+        jd_ut: float
+        utc: str | None
+        lat: float
+        lon: float
+        tz: str
+        offset_hours: float
         zodiac: str
-        ayanamsa: float | None
+        house_system: str | None
+        ayanamsa: Ayanamsa
         angles: Angles | None
         cusps: list | None
         bodies: dict
         aspects: list
+        star_aspects: list
         profections: Profection
         firdaria: Firdaria
         zodiacal_releasing: ZR
@@ -317,6 +343,7 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         vimshottari: Vimshottari
         warnings: list
 except Exception:  # pragma: no cover
+    Nakshatra = Ayanamsa = dict  # type: ignore
     Body = Aspect = Angles = Profection = PeriodBlock = dict  # type: ignore
     Firdaria = FirdariaPeriod = ChartResult = dict  # type: ignore
     ZR = ZRPeriod = ZRLevel = dict  # type: ignore

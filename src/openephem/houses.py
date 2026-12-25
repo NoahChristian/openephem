@@ -5,17 +5,15 @@ houses.py — house systems + chart angles (Asc/MC/Vertex/East Point).  [SHIP]
 Roadmap #2. Pure trigonometry (no ephemeris) — house math is standard positional
 astronomy and not copyrightable. Inputs are ARMC (right ascension of the MC =
 local apparent sidereal time in degrees), the obliquity of date, and geographic
-latitude. A Skyfield helper (`angles_and_cusps_from_jd`) derives ARMC + obliquity
+latitude. A standalone helper (`houses_from_jd`) derives ARMC + obliquity
 from a JD so this validates against swisseph's swe_houses in run_parity.py.
 
-Implemented + reliable (closed form):
-    * Angles: MC, Ascendant, Vertex, East Point (equatorial ascendant)
+Closed form:
+    * Angles: MC, Ascendant, Vertex, East Point (equatorial ascendant), Koch co-ascendant
     * Whole Sign, Equal (from Asc), Porphyry
-Implemented, FIRST PASS (validate via run_parity):
+    * Koch, Regiomontanus, Campanus
+Iterative:
     * Placidus  — semi-arc method by bounded bisection between the anchors
-Deferred (raise NotImplementedError; run_parity skips with a note):
-    * Koch, Regiomontanus, Campanus — need their own arc formulas; queued so we
-      don't ship unvalidated trig for them.
 
 All longitudes are tropical, ecliptic of date, degrees in [0, 360).
 """
@@ -30,7 +28,6 @@ _R2D = 180.0 / math.pi
 
 CLOSED_FORM = {"WholeSign", "Equal", "Porphyry"}
 QUADRANT = {"Placidus", "Regiomontanus", "Campanus", "Koch"}
-DEFERRED: set[str] = set()
 SUPPORTED = CLOSED_FORM | QUADRANT
 
 
@@ -82,8 +79,12 @@ def east_point(armc_deg: float, eps_deg: float) -> float:
 
 def vertex(armc_deg: float, eps_deg: float, lat_deg: float) -> float:
     """Vertex: the Ascendant computed for the co-latitude on the opposite meridian
-    IS the vertex directly (parity vs swisseph confirmed no extra 180° flip)."""
-    return ascendant((armc_deg + 180.0) % 360.0, eps_deg, 90.0 - abs(lat_deg))
+    IS the vertex directly (parity vs swisseph confirmed no extra 180° flip).
+
+    The co-latitude keeps the sign of the latitude: 90 - lat in the north,
+    -90 - lat in the south."""
+    colat = 90.0 - lat_deg if lat_deg >= 0.0 else -90.0 - lat_deg
+    return ascendant((armc_deg + 180.0) % 360.0, eps_deg, colat)
 
 
 def co_ascendant(armc_deg: float, eps_deg: float, lat_deg: float) -> float:
@@ -98,7 +99,7 @@ def co_ascendant(armc_deg: float, eps_deg: float, lat_deg: float) -> float:
 # House systems
 # --------------------------------------------------------------------------- #
 
-def _whole_sign(asc: float) -> list[float]:
+def whole_sign_cusps(asc: float) -> list[float]:
     base = math.floor(asc / 30.0) * 30.0
     return [(base + 30.0 * i) % 360.0 for i in range(12)]
 
@@ -285,17 +286,13 @@ class Houses:
 
 def compute(armc_deg: float, eps_deg: float, lat_deg: float,
             system: str = "Placidus") -> Houses:
-    if system in DEFERRED:
-        raise NotImplementedError(
-            f"{system} house system not implemented yet (needs its own arc "
-            "formula); run_parity skips it rather than ship unvalidated trig")
     if system not in SUPPORTED:
         raise KeyError(f"unknown house system: {system}")
 
     asc = ascendant(armc_deg, eps_deg, lat_deg)
     mc = mc_longitude(armc_deg, eps_deg)
     if system == "WholeSign":
-        cusps = _whole_sign(asc)
+        cusps = whole_sign_cusps(asc)
     elif system == "Equal":
         cusps = _equal(asc)
     elif system == "Porphyry":
