@@ -175,6 +175,30 @@ unknown birth time and what it leaves out; a renderer should not flag them as pr
       "applying": bool | None,                 # None when a speed is unknown
     }
 
+`travel.travel()` returns a different dict, for a range of dates rather than a moment:
+
+    Travel = {
+      "start": date, "end": date,              # both included, from 00:00 to 24:00 in tz
+      "tz": str | float, "zodiac": "tropical",
+      "bodies": {name: TravelBody},            # the planets asked for
+      "station_marks": [StationMark],          # stations of outer planets not in `bodies`
+      "eclipses": [Eclipse],
+      "warnings": [str],
+    }
+    TravelBody = {
+      "start_lon": float, "end_lon": float,    # degrees [0, 360)
+      "low": float, "high": float,             # the reach; unwrapped, so `high` can pass 360
+      "stations":   [Station],
+      "retrograde": [[float, float]],          # stretches covered while retrograde, unwrapped
+      "ingresses":  [{"utc": str, "date": date, "sign": str}],   # the sign entered
+    }
+    Station = {"kind": "R" | "D", "utc": str, "date": date, "lon": float}   # R turns retrograde
+    StationMark = Station + {"body": name}
+    Eclipse = {"body": "Sun" | "Moon", "utc": str, "date": date, "lon": float,
+               "kind": "penumbral" | "partial" | "annular" | "total" | "hybrid"}
+
+Here "utc" is the exact moment, to the minute, and "date" the local date in `tz`.
+
 SCHEMA_VERSION is bumped on any breaking change to this shape (additive fields are
 non-breaking). Renderers may check it for compatibility.
 """
@@ -361,6 +385,39 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         vimshottari: Vimshottari
         warnings: list
         notes: list
+
+    class Station(TypedDict, total=False):
+        body: str                            # only in Travel.station_marks
+        kind: str
+        utc: str
+        date: str
+        lon: float
+
+    class Eclipse(TypedDict, total=False):
+        body: str
+        kind: str
+        utc: str
+        date: str
+        lon: float
+
+    class TravelBody(TypedDict, total=False):
+        start_lon: float
+        end_lon: float
+        low: float
+        high: float
+        stations: list[Station]
+        retrograde: list[list[float]]
+        ingresses: list[dict]
+
+    class Travel(TypedDict, total=False):
+        start: str
+        end: str
+        tz: str | float
+        zodiac: str
+        bodies: dict[str, TravelBody]
+        station_marks: list[Station]
+        eclipses: list[Eclipse]
+        warnings: list[str]
 except Exception:  # pragma: no cover
     Nakshatra = Ayanamsa = BirthTime = dict  # type: ignore
     Body = Aspect = Angles = Profection = PeriodBlock = dict  # type: ignore
@@ -368,10 +425,30 @@ except Exception:  # pragma: no cover
     ZR = ZRPeriod = ZRLevel = dict  # type: ignore
     Decennials = DecennialPeriod = dict  # type: ignore
     Vimshottari = MahaDasha = dict  # type: ignore
+    Travel = TravelBody = Station = Eclipse = dict  # type: ignore
+
+
+def _validate_travel(t: dict) -> list:
+    problems = [f"travel dict missing {k!r}" for k in ("start", "end", "tz", "zodiac", "eclipses")
+                if k not in t]
+    bodies = t.get("bodies")
+    if not isinstance(bodies, dict) or not bodies:
+        problems.append("'bodies' must be a non-empty dict")
+    else:
+        needed = {"start_lon", "end_lon", "low", "high", "stations", "retrograde", "ingresses"}
+        problems += [f"body {name!r} missing {sorted(needed - set(b))}"
+                     for name, b in bodies.items() if needed - set(b)]
+    event = {"body", "kind", "utc", "date", "lon"}
+    problems += [f"{key} entry missing {sorted(event - set(e))}"
+                 for key in ("station_marks", "eclipses") for e in t.get(key) or []
+                 if event - set(e)]
+    return problems
 
 
 def validate(chart: dict) -> list:
     """Return a list of human-readable problems with `chart` ([] if it looks valid).
+
+    Takes a chart from `assemble()` or a travel dict from `travel.travel()`.
 
     A cheap structural sanity check — not a full schema validator. Useful for
     renderers/tests to fail fast on a malformed dict.
@@ -379,6 +456,8 @@ def validate(chart: dict) -> list:
     problems = []
     if not isinstance(chart, dict):
         return ["chart is not a dict"]
+    if "station_marks" in chart:
+        return _validate_travel(chart)
     bodies = chart.get("bodies")
     if not isinstance(bodies, dict) or not bodies:
         problems.append("'bodies' must be a non-empty dict")

@@ -25,6 +25,7 @@ from . import (  # noqa: F401 — submodule access (openephem.houses, ...)
     chart,
     decennials,
     derived,
+    eclipses,
     fetch_kernels,
     firdaria,
     fixed_stars,
@@ -36,6 +37,7 @@ from . import (  # noqa: F401 — submodule access (openephem.houses, ...)
     schema,
     service,
     timeplace,
+    travel,
     tzatlas,
     varga,
     vedic,
@@ -54,5 +56,5 @@ __all__ = [
     "derived", "returns", "bodies", "planets_skyfield", "asteroids_skyfield",
     "hypothetical", "fixed_stars", "fetch_kernels", "profections", "firdaria",
     "zodiacal_releasing", "decennials", "vimshottari", "varga",
-    "tzatlas", "AtlasRule",
+    "tzatlas", "AtlasRule", "travel", "eclipses",
 ]

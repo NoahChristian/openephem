@@ -78,6 +78,23 @@ or angles and with a warning. The other systems work. For Regiomontanus and Camp
 Ephemeris turns the MC and some cusps by 180° when the MC is below the horizon; openephem keeps
 the same MC for every house system, and warns on those charts.
 
+### Planets over a range of dates
+
+```python
+from openephem.travel import travel, year, month, week, contacts, house_entries
+
+t = travel(*year(2027), tz="America/New_York")     # or month(2027, 3), week(date(2027, 3, 10))
+t["bodies"]["Mars"]["stations"]                    # turns retrograde Jan 10, direct Apr 1
+t["eclipses"]                                      # five in 2027
+
+contacts(t, chart)                                 # conjunctions and oppositions to a birth chart
+contacts(t, chart, aspects=["square", "trine"])    # or any other aspects
+house_entries(t, chart)                            # when each planet enters each house
+```
+
+All ten planets are included; pass `bodies=["Mars", "Saturn"]` for some of them. The result is a
+plain dict, described in `schema.py`, and is tropical only.
+
 ## What it computes
 
 | | |
@@ -91,6 +108,7 @@ the same MC for every house system, and warns on those charts.
 | **Decennials** | Valens decennial time-lords — seven 10y-9m general periods (Chaldean order from a start planet, default the Lot of Fortune's ruler), each sub-divided into planetary minor-year sub-periods — pure data |
 | **Vimśottarī daśā** | Vedic Moon-nakṣatra time-lords — balance at birth + nested Mahā/Antar/Pratyantar (and deeper) periods with dated timelines and the active lords — pure data |
 | **Vārga charts** | divisional (aṃśa) charts re-mapping each body's sidereal longitude to its divisional sign (D-9 navāṃśa, etc.) for 16 divisions, over an extensible rule registry — pure data |
+| **Dates** | stations, retrograde stretches, sign changes, house entries and contacts to a birth chart (`openephem.travel`), eclipses (`openephem.eclipses`) |
 | **Comparisons** | aspects between two charts (`cross_aspects`), solar/lunar/planetary returns (`openephem.returns`), midpoint helpers for Davison and composite charts (`openephem.derived`) |
 | **Zodiacs** | tropical **and** Vedic sidereal (Lahiri, Fagan-Bradley, Krishnamurti, Raman) + nakshatras/padas/rashis |
 | **Time & place** | timezone/DST/historical/LMT (IANA tzdata), pre-1970 principal-city warnings, `dst=` override, bundled historical `tzatlas` rules for parts of the US (applied by default with a warning; `atlas=[]` turns them off), Julian↔Gregorian calendar, offline coord→timezone, place geocoding |
@@ -170,6 +188,7 @@ src/openephem/        # the installable, MIT, swisseph-free package
   bodies                                              # registry of everything selectable
   houses  aspects  vedic  varga                       # chart math (pure stdlib)
   profections  firdaria  zodiacal_releasing  decennials  vimshottari   # time-lords
+  travel  eclipses                                    # what happens over a range of dates
   returns  derived                                    # charts made from other charts
   timeplace  tzatlas                                  # birth time, place, time zone history
   chart  schema  service  fetch_kernels               # pipeline + output

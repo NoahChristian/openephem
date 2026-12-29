@@ -27,8 +27,9 @@ B. OPENEPHEM CORE  (needs the ephemeris or the orb engine)  [in scope]
    - Synastry / inter-chart aspects ................. DONE: aspects.between(A, B).
    - Returns (solar/lunar/planetary) ................ root-find lon(t)=natal_lon,
                           then assemble that instant. DONE: returns.py.
-   - Timing (transits/ingresses/lunations/eclipses/stations) ... root-finds over
-                          positions for when something is exact. [planned]
+   - Timing (transits/ingresses/eclipses/stations) ... root-finds over positions for
+                          when something is exact. DONE: travel.py, eclipses.py.
+   - Lunations (new and full moons) ................. [planned]
    - Declination / RA output ........................ a coordinate the core exposes
                           so callers get parallels & precise antiscia. [planned]
 
