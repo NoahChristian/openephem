@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ._compat import ephemeris_path_from
+
 _AU_KM = 149597870.7
 _J2000_JD = 2451545.0
 _SIGNS = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra",
@@ -63,7 +65,10 @@ def sign_and_degree(lon: float) -> str:
 class SkyfieldAsteroidEngine:
     """Read SPK via CSPICE (spiceypy), convert to ecliptic-of-date via Skyfield."""
 
-    def __init__(self, planets_ephemeris: str = "de440.bsp", kernel_dir: str = "."):
+    def __init__(self, ephemeris_path: str = "de440.bsp", kernel_dir: str = ".",
+                 *, planets_ephemeris: str | None = None):
+        ephemeris_path = ephemeris_path_from(ephemeris_path, planets_ephemeris,
+                                             "planets_ephemeris")
         import os
 
         import spiceypy as sp
@@ -76,7 +81,7 @@ class SkyfieldAsteroidEngine:
         self._target: dict[str, str] = {}
         self._dt_override = None   # validation-only ΔT override (days); see planets_skyfield
 
-        self._furnsh(planets_ephemeris)          # Earth + Sun for geocentric states
+        self._furnsh(ephemeris_path)          # Earth + Sun for geocentric states
 
     # -- kernel management ---------------------------------------------------
 
@@ -122,7 +127,7 @@ class SkyfieldAsteroidEngine:
 
 def _demo():
     try:
-        eng = SkyfieldAsteroidEngine(planets_ephemeris="de440s.bsp", kernel_dir="./kernels")
+        eng = SkyfieldAsteroidEngine(ephemeris_path="de440s.bsp", kernel_dir="./kernels")
         present = eng.available()
     except (ImportError, FileNotFoundError) as exc:
         print(f"Need spiceypy + skyfield + de440s.bsp + kernels: {exc}")

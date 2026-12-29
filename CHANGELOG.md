@@ -6,12 +6,14 @@ All notable changes to **openephem** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-29
+
 ### Changed
 - **The planetary ephemeris option is called `ephemeris_path` everywhere.** `assemble()`,
-  `service.build_chart()` and `service.create_server()` called it `de440`, while `transit_arcs()`,
-  `eclipses()` and the engines used `ephemeris_path`. `openephem-serve` now takes
-  `--ephemeris-path`. The old `de440=` still works, with a `DeprecationWarning`, and so does
-  `--de440`. The service refuses both names in a request.
+  `service.build_chart()` and `service.create_server()` called it `de440`, and
+  `SkyfieldAsteroidEngine` called it `planets_ephemeris`. `openephem-serve` and the validation
+  scripts now take `--ephemeris-path`. The old names still work; the old keywords give a
+  `DeprecationWarning`. The service refuses a request that sets the file under either name.
 
 ## [0.8.1] — 2026-12-29
 
@@ -268,7 +270,8 @@ Initial public release.
 - CI gates: ruff (lint) + mypy (types) + pytest with an 85% coverage gate on the
   pure-computation core, on Python 3.10–3.13 (Linux) and 3.12 (Windows).
 
-[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.9.0
 [0.8.1]: https://github.com/NoahChristian/openephem/releases/tag/v0.8.1
 [0.8.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.8.0
 [0.7.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.7.0

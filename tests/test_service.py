@@ -83,6 +83,13 @@ def test_old_name_of_the_ephemeris_option_still_works(server):
         assemble(moment, ephemeris_path="new.bsp", de440="old.bsp")
 
 
+def test_old_name_of_the_asteroid_engine_option_still_works():
+    from openephem._compat import ephemeris_path_from
+    with pytest.warns(DeprecationWarning, match="planets_ephemeris= is now ephemeris_path="):
+        assert ephemeris_path_from("de440.bsp", "old.bsp", "planets_ephemeris") == "old.bsp"
+    assert ephemeris_path_from("new.bsp", None, "planets_ephemeris") == "new.bsp"
+
+
 @pytest.mark.parametrize("path,extra", [("/chart.svg", {}), ("/chart", {"svg": True})])
 def test_value_the_renderer_rejects_is_a_400(server, monkeypatch, path, extra):
     def reject(chart, theme, title):

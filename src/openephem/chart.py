@@ -12,11 +12,10 @@ and renderer work in any environment.
 
 from __future__ import annotations
 
-import warnings as _py_warnings
-
 from . import aspects as _aspects
 from . import houses as _houses
 from . import vedic as _vedic
+from ._compat import ephemeris_path_from
 
 _SIGNS = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra",
           "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"]
@@ -60,16 +59,6 @@ def _dispatch_lon(name, jd, planet_eng, asteroid_eng, hypo_eng=None):
     if eng == "hypothetical":
         return hypo_eng.ecliptic_longitude(jd, name) if hypo_eng else None
     raise KeyError(f"not an ephemeris body: {name}")
-
-
-def ephemeris_path_from(ephemeris_path, de440, *, stacklevel=3):
-    """``ephemeris_path``, or ``de440``, its name before 0.9, with a DeprecationWarning."""
-    if de440 is None:
-        return ephemeris_path
-    if ephemeris_path != "de440.bsp":
-        raise TypeError("pass ephemeris_path=, not both it and its old name de440=")
-    _py_warnings.warn("de440= is now ephemeris_path=", DeprecationWarning, stacklevel=stacklevel)
-    return de440
 
 
 def assemble(resolved, *, house_system="Placidus", bodies=None,

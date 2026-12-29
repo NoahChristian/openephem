@@ -453,7 +453,7 @@ def run_fixed_stars(args):
     engine = None
     if args.fixstar_candidate:
         try:
-            engine = fs.SkyfieldFixedStarEngine(ephemeris_path=args.ephemeris_bsp)
+            engine = fs.SkyfieldFixedStarEngine(ephemeris_path=args.ephemeris_path)
         except Exception as exc:  # skyfield missing / ephemeris download failure
             print(f"[fixstar] Skyfield candidate disabled: {exc}", file=sys.stderr)
 
@@ -563,7 +563,7 @@ def parse_args(argv=None):
                    help="add a Skyfield (MIT) parity column for the fixed stars")
     p.add_argument("--fixstar-step-years", type=int, default=5,
                    help="sample fixed stars every N years (precession is slow)")
-    p.add_argument("--ephemeris-bsp", default="de421.bsp",
+    p.add_argument("--ephemeris-path", "--ephemeris-bsp", default="de421.bsp",
                    help="JPL .bsp ephemeris for Skyfield fixed stars (auto-downloaded)")
     return p.parse_args(argv)
 

@@ -177,7 +177,7 @@ openephem-serve --port 8080          # zero-dependency stdlib HTTP service
 ```
 `"time"` may be `"unknown"`; `"time_range": [[16,0],[17,0]]` gives an approximate time.
 SVG output needs `ephemvis` installed. The ephemeris file and asteroid kernel folder
-are server settings (`--de440`, `--kernel-dir`); a request that names either is refused.
+are server settings (`--ephemeris-path`, `--kernel-dir`); a request that names either is refused.
 Run it behind your web server and add auth there — the service does none itself.
 
 ## Layout
@@ -211,19 +211,19 @@ openephem-fetch-kernels --out ./kernels    # asteroid SPK kernels (Horizons)
 # Needs DE441 (DE440 only covers 1550–2650):
 python validation/generate_oracle.py --ephe-path ./ephe --fixed-stars \
     --start 0 --end 2500 --step-days 120 --out ./fixtures
-python validation/run_parity.py --fixtures ./fixtures --de440 de441.bsp --kernel-dir ./kernels
+python validation/run_parity.py --fixtures ./fixtures --ephemeris-path de441.bsp --kernel-dir ./kernels
 
 # Repeat for a southern birthplace (add --lat/--lon; the default is London):
 python validation/generate_oracle.py --ephe-path ./ephe --lat -33.87 --lon 151.21 \
     --start 0 --end 2500 --step-days 120 --out ./fixtures_sydney
-python validation/run_parity.py --fixtures ./fixtures_sydney --de440 de441.bsp --kernel-dir ./kernels
+python validation/run_parity.py --fixtures ./fixtures_sydney --ephemeris-path de441.bsp --kernel-dir ./kernels
 
 # Extended range (1500 BC – 2500 AD): needs the full JPL DE441 kernel and the
 # swisseph BC ".se1" files (…m06/m12/m18); use the widened, documented tolerances:
 #   curl -O https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/de441.bsp   # 3.3 GB, covers −13200…+17191
 python validation/generate_oracle.py --ephe-path ./ephe --fixed-stars \
     --start -1499 --end 2499 --step-days 120 --out ./fixtures_1500bc
-python validation/run_parity.py --fixtures ./fixtures_1500bc --de440 de441.bsp \
+python validation/run_parity.py --fixtures ./fixtures_1500bc --ephemeris-path de441.bsp \
     --kernel-dir ./kernels --profile ancient
 ```
 Swiss Ephemeris `.se1` data (AD blocks `_00…_24` **and** the BC "minus" blocks

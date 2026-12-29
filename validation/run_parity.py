@@ -18,7 +18,7 @@ any non-skipped body breaches tolerance or flips a sign — so it can gate CI.
 Bodies swisseph can compute but the candidate defers (TrueNode, OscuLilith) are
 SKIPPED with a note, never silently passed.
 
-    python run_parity.py --fixtures ./fixtures --de440 de440.bsp \\
+    python run_parity.py --fixtures ./fixtures --ephemeris-path de440.bsp \\
         --kernel-dir ./kernels
 """
 
@@ -93,10 +93,10 @@ class Candidate:
     """Unifies the three engines behind one longitude(name, jd) call. Engines that
     can't load (missing lib/kernel) are disabled; their bodies get skipped."""
 
-    def __init__(self, de440, kernel_dir):
-        self.planets = self._try(lambda: _planets(de440), "planet engine")
-        self.asteroids = self._try(lambda: _asteroids(de440, kernel_dir), "asteroid engine")
-        self.stars_engine, self.star_table = self._try_stars(de440)
+    def __init__(self, ephemeris_path, kernel_dir):
+        self.planets = self._try(lambda: _planets(ephemeris_path), "planet engine")
+        self.asteroids = self._try(lambda: _asteroids(ephemeris_path, kernel_dir), "asteroid engine")
+        self.stars_engine, self.star_table = self._try_stars(ephemeris_path)
 
     @staticmethod
     def _try(factory, label):
@@ -106,10 +106,10 @@ class Candidate:
             print(f"[parity] {label} unavailable: {exc}", file=sys.stderr)
             return None
 
-    def _try_stars(self, de440):
+    def _try_stars(self, ephemeris_path):
         try:
             from openephem import fixed_stars as fs
-            return fs.SkyfieldFixedStarEngine(ephemeris_path=de440), {s.common_name: s
+            return fs.SkyfieldFixedStarEngine(ephemeris_path=ephemeris_path), {s.common_name: s
                                                                        for s in fs.NAMED_STARS}
         except Exception as exc:  # noqa: BLE001
             print(f"[parity] fixed-star engine unavailable: {exc}", file=sys.stderr)
@@ -127,14 +127,14 @@ class Candidate:
         return self.stars_engine.ecliptic_longitude(jd, self.star_table[common_name])
 
 
-def _planets(de440):
+def _planets(ephemeris_path):
     from openephem import planets_skyfield as p
-    return p.SkyfieldPlanetEngine(ephemeris_path=de440)
+    return p.SkyfieldPlanetEngine(ephemeris_path=ephemeris_path)
 
 
-def _asteroids(de440, kernel_dir):
+def _asteroids(ephemeris_path, kernel_dir):
     from openephem import asteroids_skyfield as a
-    return a.SkyfieldAsteroidEngine(planets_ephemeris=de440, kernel_dir=kernel_dir)
+    return a.SkyfieldAsteroidEngine(ephemeris_path=ephemeris_path, kernel_dir=kernel_dir)
 
 
 PLANET_NAMES = {"Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn",
@@ -152,7 +152,7 @@ def candidate_longitude(cand: Candidate, name: str, jd: float):
 
 
 def run(args):
-    cand = Candidate(args.de440, args.kernel_dir)
+    cand = Candidate(args.ephemeris_path, args.kernel_dir)
     tol = dict(ANCIENT_TOL if args.profile == "ancient" else DEFAULT_TOL)
 
     # per-body accumulators
@@ -293,7 +293,7 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Validate permissive engines vs the "
                                             "swisseph oracle (planets, asteroids, stars).")
     p.add_argument("--fixtures", default="./fixtures", help="dir with oracle.json / fixstars.json")
-    p.add_argument("--de440", default="de440.bsp", help="JPL DE440 kernel for Skyfield")
+    p.add_argument("--ephemeris-path", "--de440", default="de440.bsp", help="JPL DE440 kernel for Skyfield")
     p.add_argument("--kernel-dir", default="./kernels", help="dir with asteroid .bsp kernels")
     p.add_argument("--profile", choices=["modern", "ancient"], default="modern",
                    help="tolerance profile: 'modern' (tight, gates 0-2500) or "

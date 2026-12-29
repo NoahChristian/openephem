@@ -42,6 +42,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import chart as chartmod
 from . import timeplace as tp
+from ._compat import ephemeris_path_from
 
 MAX_BODY = 64 * 1024
 # File locations: never taken from a request. de440 is the old name of ephemeris_path.
@@ -61,7 +62,7 @@ def _render_svg(chart, theme, title):
 
 def build_chart(req: dict, *, ephemeris_path: str = "de440.bsp",
                 kernel_dir: str = "./kernels", de440: str | None = None) -> dict:
-    ephemeris_path = chartmod.ephemeris_path_from(ephemeris_path, de440)
+    ephemeris_path = ephemeris_path_from(ephemeris_path, de440)
     refused = [k for k in SERVER_ONLY if k in req]
     if refused:
         raise ValueError(f"{', '.join(refused)}: set on the server, not in a request")
@@ -158,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def create_server(host="127.0.0.1", port=8080, *, ephemeris_path="de440.bsp",
                   kernel_dir="./kernels", de440=None):
-    ephemeris_path = chartmod.ephemeris_path_from(ephemeris_path, de440)
+    ephemeris_path = ephemeris_path_from(ephemeris_path, de440)
     handler = type("Handler", (Handler,),
                    {"ephemeris_path": ephemeris_path, "kernel_dir": kernel_dir})
     return ThreadingHTTPServer((host, port), handler)
