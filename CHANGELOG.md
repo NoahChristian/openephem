@@ -6,6 +6,8 @@ All notable changes to **openephem** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-29
+
 ### Added
 - **Transit arcs over a range of dates**, in `openephem.transits`. `transit_arcs(start, end)` gives each
   planet's start, end and reach, its stations, retrograde stretches and sign changes. It covers all
@@ -250,7 +252,8 @@ Initial public release.
 - CI gates: ruff (lint) + mypy (types) + pytest with an 85% coverage gate on the
   pure-computation core, on Python 3.10–3.13 (Linux) and 3.12 (Windows).
 
-[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.8.0
 [0.7.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.7.0
 [0.6.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.6.0
 [0.5.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.5.0
