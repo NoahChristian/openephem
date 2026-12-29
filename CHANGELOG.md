@@ -6,6 +6,13 @@ All notable changes to **openephem** are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The planetary ephemeris option is called `ephemeris_path` everywhere.** `assemble()`,
+  `service.build_chart()` and `service.create_server()` called it `de440`, while `transit_arcs()`,
+  `eclipses()` and the engines used `ephemeris_path`. `openephem-serve` now takes
+  `--ephemeris-path`. The old `de440=` still works, with a `DeprecationWarning`, and so does
+  `--de440`. The service refuses both names in a request.
+
 ## [0.8.1] — 2026-12-29
 
 ### Added

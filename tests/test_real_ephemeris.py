@@ -32,7 +32,7 @@ def _arcsec(a, b):
 def _sydney(**kw):
     assert BSP.exists(), f"OPENEPHEM_TEST_EPHEMERIS points at a missing file: {BSP}"
     moment = resolve(date=(1990, 5, 15), time=(14, 30), lat=-33.87, lon=151.21, tz=10.0)
-    return assemble(moment, de440=str(BSP), bodies=BODIES, **kw)
+    return assemble(moment, ephemeris_path=str(BSP), bodies=BODIES, **kw)
 
 
 def test_southern_chart_matches_swisseph():
@@ -137,7 +137,7 @@ def test_week_reports_the_one_outer_station(engine):
 
 def test_transits_against_a_birth_chart(engine, pacific_2027):
     moment = resolve(date=(1990, 5, 15), time=(14, 30), lat=40.7128, lon=-74.0060, tz=-4.0)
-    chart = assemble(moment, de440=str(BSP), bodies=BODIES)
+    chart = assemble(moment, ephemeris_path=str(BSP), bodies=BODIES)
     hits = contacts(pacific_2027, chart, engine=engine)
     assert {h["aspect"] for h in hits} == {"conjunction", "opposition"}
     ends = {"Asc": "DC", "DC": "Asc", "MC": "IC", "IC": "MC"}

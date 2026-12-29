@@ -25,7 +25,7 @@ Request body (JSON):
       "svg": true, "theme": "auto"
     }
 
-The ephemeris file and the asteroid kernel folder are server settings (--de440,
+The ephemeris file and the asteroid kernel folder are server settings (--ephemeris-path,
 --kernel-dir). A request that names either is refused: Skyfield opens the path it
 is given and downloads it when it is a URL.
 
@@ -44,7 +44,8 @@ from . import chart as chartmod
 from . import timeplace as tp
 
 MAX_BODY = 64 * 1024
-SERVER_ONLY = ("de440", "kernel_dir")      # file locations: never taken from a request
+# File locations: never taken from a request. de440 is the old name of ephemeris_path.
+SERVER_ONLY = ("ephemeris_path", "de440", "kernel_dir")
 
 
 def _render_svg(chart, theme, title):
@@ -58,8 +59,9 @@ def _render_svg(chart, theme, title):
     return render_svg(chart, theme=theme, title=title)
 
 
-def build_chart(req: dict, *, de440: str = "de440.bsp",
-                kernel_dir: str = "./kernels") -> dict:
+def build_chart(req: dict, *, ephemeris_path: str = "de440.bsp",
+                kernel_dir: str = "./kernels", de440: str | None = None) -> dict:
+    ephemeris_path = chartmod.ephemeris_path_from(ephemeris_path, de440)
     refused = [k for k in SERVER_ONLY if k in req]
     if refused:
         raise ValueError(f"{', '.join(refused)}: set on the server, not in a request")
@@ -82,7 +84,7 @@ def build_chart(req: dict, *, de440: str = "de440.bsp",
     return chartmod.assemble(
         resolved,
         house_system=req.get("house_system", "Placidus"),
-        de440=de440,
+        ephemeris_path=ephemeris_path,
         kernel_dir=kernel_dir,
         include_minor_aspects=bool(req.get("include_minor_aspects", False)),
         zodiac=req.get("zodiac", "tropical"),
@@ -92,7 +94,7 @@ def build_chart(req: dict, *, de440: str = "de440.bsp",
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ElpisChart/1.0"
-    de440 = "de440.bsp"             # overridden per server by create_server()
+    ephemeris_path = "de440.bsp"    # overridden per server by create_server()
     kernel_dir = "./kernels"
 
     def _send(self, code, payload, ctype="application/json"):
@@ -124,7 +126,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             return self._send(400, {"error": f"bad request: {exc}"})
         try:
-            chart = build_chart(req, de440=self.de440, kernel_dir=self.kernel_dir)
+            chart = build_chart(req, ephemeris_path=self.ephemeris_path,
+                                kernel_dir=self.kernel_dir)
         except Exception as exc:  # noqa: BLE001
             return self._send(400, {"error": str(exc)})
 
@@ -153,8 +156,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def create_server(host="127.0.0.1", port=8080, *, de440="de440.bsp", kernel_dir="./kernels"):
-    handler = type("Handler", (Handler,), {"de440": de440, "kernel_dir": kernel_dir})
+def create_server(host="127.0.0.1", port=8080, *, ephemeris_path="de440.bsp",
+                  kernel_dir="./kernels", de440=None):
+    ephemeris_path = chartmod.ephemeris_path_from(ephemeris_path, de440)
+    handler = type("Handler", (Handler,),
+                   {"ephemeris_path": ephemeris_path, "kernel_dir": kernel_dir})
     return ThreadingHTTPServer((host, port), handler)
 
 
@@ -162,10 +168,12 @@ def main():
     ap = argparse.ArgumentParser(description="Natal chart HTTP API (stdlib).")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
-    ap.add_argument("--de440", default="de440.bsp", help="planetary ephemeris (.bsp) to use")
+    ap.add_argument("--ephemeris-path", "--de440", default="de440.bsp",
+                    help="planetary ephemeris (.bsp) to use; --de440 is the old name")
     ap.add_argument("--kernel-dir", default="./kernels", help="folder of asteroid kernels")
     args = ap.parse_args()
-    srv = create_server(args.host, args.port, de440=args.de440, kernel_dir=args.kernel_dir)
+    srv = create_server(args.host, args.port, ephemeris_path=args.ephemeris_path,
+                        kernel_dir=args.kernel_dir)
     print(f"chart API on http://{args.host}:{args.port}  (POST /chart, /chart.svg; GET /health)")
     try:
         srv.serve_forever()

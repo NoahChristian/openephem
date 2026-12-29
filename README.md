@@ -33,7 +33,7 @@ openephem itself is pure Python.
 Ephemeris **data** is not shipped. Skyfield downloads JPL DE440 (~114 MB, years 1550–2650)
 and the Hipparcos star catalog into the working directory on first use. For dates outside that
 range, download DE441 (3.3 GB, link under **Development & validation**) and pass
-`assemble(..., de440="de441.bsp")`. Asteroid positions need one extra step, once:
+`assemble(..., ephemeris_path="de441.bsp")`. Asteroid positions need one extra step, once:
 
 ```bash
 openephem-fetch-kernels     # from JPL Horizons into ./kernels: 1600-2500, about 180 MB

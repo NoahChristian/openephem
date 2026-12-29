@@ -12,6 +12,8 @@ and renderer work in any environment.
 
 from __future__ import annotations
 
+import warnings as _py_warnings
+
 from . import aspects as _aspects
 from . import houses as _houses
 from . import vedic as _vedic
@@ -60,8 +62,18 @@ def _dispatch_lon(name, jd, planet_eng, asteroid_eng, hypo_eng=None):
     raise KeyError(f"not an ephemeris body: {name}")
 
 
+def ephemeris_path_from(ephemeris_path, de440, *, stacklevel=3):
+    """``ephemeris_path``, or ``de440``, its name before 0.9, with a DeprecationWarning."""
+    if de440 is None:
+        return ephemeris_path
+    if ephemeris_path != "de440.bsp":
+        raise TypeError("pass ephemeris_path=, not both it and its old name de440=")
+    _py_warnings.warn("de440= is now ephemeris_path=", DeprecationWarning, stacklevel=stacklevel)
+    return de440
+
+
 def assemble(resolved, *, house_system="Placidus", bodies=None,
-             de440="de440.bsp", kernel_dir="./kernels",
+             ephemeris_path="de440.bsp", kernel_dir="./kernels",
              include_minor_aspects=False, star_orb=1.0,
              zodiac="tropical", ayanamsa="lahiri",
              profection_age=None, profection_as_of=None,
@@ -69,8 +81,9 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
              releasing_as_of=None, releasing_lot="fortune",
              decennials_as_of=None, decennials_start=None,
              vimshottari_as_of=None, vimshottari_horizon=120.0,
-             vimshottari_year=None, vimshottari_levels=3) -> dict:
+             vimshottari_year=None, vimshottari_levels=3, de440=None) -> dict:
     from . import bodies as _B
+    ephemeris_path = ephemeris_path_from(ephemeris_path, de440)
     if zodiac not in ("tropical", "sidereal"):
         raise ValueError(f"unknown zodiac {zodiac!r}; choose from: tropical, sidereal")
     bodies = bodies or DEFAULT_BODIES
@@ -103,12 +116,12 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
     planet_eng = asteroid_eng = None
     try:
         from . import planets_skyfield as P
-        planet_eng = P.SkyfieldPlanetEngine(de440)
+        planet_eng = P.SkyfieldPlanetEngine(ephemeris_path)
     except Exception as exc:  # noqa: BLE001
         warnings.append(f"planet engine unavailable: {exc}")
     try:
         from . import asteroids_skyfield as A
-        asteroid_eng = A.SkyfieldAsteroidEngine(de440, kernel_dir)
+        asteroid_eng = A.SkyfieldAsteroidEngine(ephemeris_path, kernel_dir)
     except Exception as exc:  # noqa: BLE001
         hint = ('. Run: pip install "openephem[asteroids]"'
                 if isinstance(exc, ImportError) and exc.name == "spiceypy" else "")
@@ -117,14 +130,14 @@ def assemble(resolved, *, house_system="Placidus", bodies=None,
     if any((_hb := _B.get(n)) is not None and _hb.engine == "hypothetical" for n in eph_bodies):
         try:
             from . import hypothetical as H
-            hypo_eng = H.HypotheticalEngine(de440)
+            hypo_eng = H.HypotheticalEngine(ephemeris_path)
         except Exception as exc:  # noqa: BLE001
             warnings.append(f"hypothetical engine unavailable: {exc}")
     star_eng = None
     if star_bodies:  # only load the Hipparcos catalogue if a star was requested
         try:
             from . import fixed_stars as _FS
-            star_eng = _FS.SkyfieldFixedStarEngine(de440)
+            star_eng = _FS.SkyfieldFixedStarEngine(ephemeris_path)
         except Exception as exc:  # noqa: BLE001
             warnings.append(f"fixed-star engine unavailable: {exc}")
 
