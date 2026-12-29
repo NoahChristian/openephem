@@ -16,6 +16,10 @@ resolve(**where, atlas=[])                                       # plain tzdata
 resolve(**where, atlas=[*my_rules, *tzatlas.bundled_rules()])    # yours first, then bundled
 ```
 
+When a rule and tzdata give different offsets, `resolve()` warns that they contradict each other and
+states both. A place that no rule covers is flagged the same way if a rule within 90 km disagrees
+with tzdata; its offset stays tzdata's.
+
 Rules traced from a dated map (`circular406.json`) also cover years before and after it. Using
 one outside the map's year adds a warning, because zone boundaries were changed from time to
 time. The national daylight time of 1918 and 1919 is added in code, not in the data file.

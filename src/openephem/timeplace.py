@@ -163,6 +163,33 @@ def _local_mean_time(when: _date | None, hour, minute, second, tzname, fold,
     return own + 24.0 * round((city.total_seconds() / 3600.0 - own) / 24.0)
 
 
+def _contradictions(rule, rules, lat, lon, when, clock, tz, fold, used) -> list[str]:
+    """Warn when tzdata and an atlas rule give this moment different offsets: the rule that was
+    applied, or, when none covers the place, the nearest one close by. ``used`` is not changed."""
+    def utc(hours):
+        return f"UTC{hours:+.4g}"
+
+    hour, minute, second = clock
+
+    if rule is not None:
+        plain = _local_mean_time(when, hour, minute, second, tz, fold, lon)
+        if plain is None:
+            plain = zone_offset(when.year, when.month, when.day, hour, minute, second, tz, fold)[0]
+        if plain == used:
+            return []
+        return [f"time sources contradict each other: {rule.name} gives {utc(used)}, tzdata ({tz}) gives "
+                f"{utc(plain)}. Used {utc(used)}. Verify the time kept at the birthplace."]
+    for km, near in tzatlas.nearby(rules, lat, lon, when):
+        if near.action != "offset":
+            continue
+        theirs = _offset_rule(near, when, hour, minute, second, fold)[0]
+        if theirs != used:
+            return [f"time sources may contradict each other: about {max(1, round(km))} km away, {near.name} gives "
+                    f"{utc(theirs)}; tzdata ({tz}) gives {utc(used)}. Used {utc(used)}. City, county and zone "
+                    "lines moved over the years, so verify the time kept at the birthplace."]
+    return []
+
+
 def _offset_rule(rule: tzatlas.AtlasRule, when: _date, hour, minute, second, fold):
     """(offset_hours, dst_hours, warnings) for an "offset" rule. A US zone-boundary rule
     gives standard time, so the national daylight time of 1918 and 1919 is added; Chicago
@@ -353,8 +380,9 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
     else:
         if when is None and year > 1:
             raise ValueError("dates after year 9999 need a fixed-offset tz")
+        rules = _bundled_rules() if atlas is None else atlas
         if when is not None:
-            rule = tzatlas.match(_bundled_rules() if atlas is None else atlas, lat, lon, when)
+            rule = tzatlas.match(rules, lat, lon, when)
         zone = rule.zone if (rule and rule.zone) else tz
         if rule and rule.action == "offset":
             assert when is not None         # a rule only matches a real date
@@ -382,6 +410,9 @@ def resolve(*, date, time=None, place=None, lat=None, lon=None, tz=None,
                             + (". Pass atlas=[] to use tzdata instead." if atlas is None else ""))
             assert when is not None
             warnings += tzatlas.map_date_warnings(rule, when)
+        if when is not None:
+            warnings += _contradictions(rule, rules, lat, lon, when, (hour, minute, second), tz,
+                                        fold, offset)
         if dst is False and dst_h:
             offset -= dst_h
             warnings.append(f"dst=False: removed {dst_h:+g}h DST that tzdata applies "

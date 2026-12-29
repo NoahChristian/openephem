@@ -3,6 +3,7 @@ from datetime import date, datetime
 import pytest
 
 from openephem import tzatlas as ta
+from openephem.timeplace import resolve
 
 SQUARE = ((0.0, 0.0), (0.0, 10.0), (10.0, 10.0), (10.0, 0.0))
 
@@ -82,3 +83,42 @@ def test_principal_city_warnings():
     # post-1970: silent
     assert ta.principal_city_warnings("America/Chicago", date(1990, 7, 1),
                                       dst_hours=1, derived=True) == []
+
+
+# --------------------------------------------------------------------------- #
+# tzdata and the rules contradict each other
+# --------------------------------------------------------------------------- #
+def _contradiction(lat, lon, day, tz, **kw):
+    r = resolve(date=day, time=(12, 0), lat=lat, lon=lon, tz=tz, **kw)
+    return r, [w for w in r.warnings if "contradict" in w]
+
+
+def test_contradiction_is_flagged_where_a_rule_applies():
+    r, w = _contradiction(42.96, -85.67, (1925, 1, 15), "America/Detroit")          # Grand Rapids
+    assert r.offset_hours == -6.0 and r.atlas_rule
+    assert len(w) == 1 and "gives UTC-6," in w[0] and "gives UTC-5." in w[0]
+
+
+def test_contradiction_is_flagged_beside_a_rule_without_changing_the_time():
+    r, w = _contradiction(42.33, -83.05, (1925, 1, 15), "America/Detroit")          # Detroit
+    assert r.offset_hours == -5.0 and r.atlas_rule is None
+    assert len(w) == 1 and "Used UTC-5." in w[0]
+    assert _contradiction(42.33, -83.05, (1925, 1, 15), "America/Detroit", atlas=[])[1] == []
+
+
+@pytest.mark.parametrize("lat,lon,day,tz", [
+    (42.33, -83.05, (1940, 1, 15), "America/Detroit"),         # after the Michigan rule ends
+    (40.71, -74.01, (1925, 1, 15), "America/New_York"),        # far from every rule
+    (45.11, -87.61, (1925, 1, 15), "America/Menominee"),       # the rule and tzdata agree
+])
+def test_no_contradiction_no_warning(lat, lon, day, tz):
+    assert _contradiction(lat, lon, day, tz)[1] == []
+
+
+def test_distance_to_a_region():
+    box = ta.AtlasRule(name="b", start=date(1920, 1, 1), end=date(1930, 1, 1), action="offset",
+                       offset_hours=-6.0, bbox=(40.0, -90.0, 41.0, -89.0), source="fixture")
+    assert box.distance_km(40.5, -89.5) == 0.0
+    assert box.distance_km(42.0, -89.5) == pytest.approx(111.2, abs=0.1)
+    assert ta.nearby([box], 41.5, -89.5, date(1925, 1, 1))[0][0] == pytest.approx(55.6, abs=0.1)
+    assert ta.nearby([box], 41.5, -89.5, date(1935, 1, 1)) == []

@@ -6,6 +6,15 @@ All notable changes to **openephem** are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] — 2026-12-29
+
+### Added
+- **A warning when time sources contradict each other.** Where a bundled rule applies and tzdata
+  gives another offset, the chart's warnings now state both. Where no rule applies but one within
+  90 km gives another offset, as in Detroit in 1925, the birthplace is flagged too, because city,
+  county and zone lines moved over the years. The offset used is the same as before in both cases.
+- `AtlasRule.distance_km()` and `tzatlas.nearby()`.
+
 ## [0.8.0] — 2026-12-29
 
 ### Added
@@ -252,7 +261,8 @@ Initial public release.
 - CI gates: ruff (lint) + mypy (types) + pytest with an 85% coverage gate on the
   pure-computation core, on Python 3.10–3.13 (Linux) and 3.12 (Windows).
 
-[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/NoahChristian/openephem/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/NoahChristian/openephem/releases/tag/v0.8.1
 [0.8.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.8.0
 [0.7.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.7.0
 [0.6.0]: https://github.com/NoahChristian/openephem/releases/tag/v0.6.0

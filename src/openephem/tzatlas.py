@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import importlib.resources as _res
 import json
+import math
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -61,6 +62,10 @@ US_ZONE_PREFIXES = ("America/Indiana/", "America/Kentucky/", "America/North_Dako
 def is_us_zone(tzname: str) -> bool:
     return tzname in US_ZONES or tzname.startswith(US_ZONE_PREFIXES)
 
+
+# How close to a rule's region a place is flagged when tzdata and the rule disagree. City and
+# county lines moved, so the edge of a region is not exact; the time used is not changed.
+NEAR_KM = 90.0
 
 # Rules traced from one dated map, by tag: the date the map shows.
 MAP_DATES = {"nbs-c406": date(1935, 3, 20)}
@@ -124,6 +129,26 @@ class AtlasRule:
         assert self.polygon is not None
         return _point_in_polygon(lat, lon, self.polygon)
 
+    def distance_km(self, lat: float, lon: float) -> float:
+        """Distance from a place to this region, 0 inside it. Flat-earth, so for short distances."""
+        if self.contains(lat, lon):
+            return 0.0
+        if self.bbox is not None:
+            a, b, c, d = self.bbox
+            ring: tuple[tuple[float, float], ...] = ((a, b), (a, d), (c, d), (c, b))
+        else:
+            assert self.polygon is not None
+            ring = self.polygon
+        ky, kx = 111.2, 111.2 * math.cos(math.radians(lat))
+        pts = [((x - lon) * kx, (y - lat) * ky) for y, x in ring]
+        best = math.inf
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1], strict=True):
+            dx, dy = x2 - x1, y2 - y1
+            length = dx * dx + dy * dy
+            t = min(1.0, max(0.0, -(x1 * dx + y1 * dy) / length)) if length else 0.0
+            best = min(best, math.hypot(x1 + t * dx, y1 + t * dy))
+        return best
+
     def applies(self, lat: float, lon: float, when: date) -> bool:
         return self.start <= when < self.end and self.contains(lat, lon)
 
@@ -154,6 +179,15 @@ def match(rules, lat: float, lon: float, when: date | datetime) -> AtlasRule | N
         if r.applies(lat, lon, d):
             return r
     return None
+
+
+def nearby(rules, lat: float, lon: float, when: date | datetime,
+           within_km: float = NEAR_KM) -> list[tuple[float, AtlasRule]]:
+    """``(distance in km, rule)`` for rules in force on this date whose region is close to this
+    place without covering it, nearest first."""
+    d = when.date() if isinstance(when, datetime) else when
+    found = [(r.distance_km(lat, lon), r) for r in rules or () if r.start <= d < r.end]
+    return sorted(((km, r) for km, r in found if 0.0 < km <= within_km), key=lambda x: x[0])
 
 
 def map_date_warnings(rule: AtlasRule, when: date) -> list[str]:
