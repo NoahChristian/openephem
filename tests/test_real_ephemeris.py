@@ -15,7 +15,7 @@ from openephem import assemble, resolve
 from openephem.eclipses import eclipses
 from openephem.planets_skyfield import SkyfieldPlanetEngine
 from openephem.returns import jd_from_datetime
-from openephem.travel import contacts, house_entries, travel, week, year
+from openephem.transits import contacts, house_entries, transit_arcs, week, year
 
 _ENV = os.environ.get("OPENEPHEM_TEST_EPHEMERIS")
 BSP = Path(_ENV) if _ENV else Path(__file__).resolve().parent.parent / "de440s.bsp"
@@ -94,7 +94,7 @@ def engine():
 
 @pytest.fixture(scope="module")
 def pacific_2027(engine):
-    return travel(*year(2027), tz="America/Los_Angeles", engine=engine)
+    return transit_arcs(*year(2027), tz="America/Los_Angeles", engine=engine)
 
 
 def test_2027_stations(pacific_2027):
@@ -130,12 +130,12 @@ def test_solar_eclipse_kinds(engine, day, kind):
 
 
 def test_week_reports_the_one_outer_station(engine):
-    t = travel(*week(date(2027, 2, 8)), tz="America/Los_Angeles", engine=engine,
-               bodies=["Sun", "Moon", "Mercury", "Venus"])
+    t = transit_arcs(*week(date(2027, 2, 8)), tz="America/Los_Angeles", engine=engine,
+                     bodies=["Sun", "Moon", "Mercury", "Venus"])
     assert [(m["body"], m["kind"], m["date"]) for m in t["station_marks"]] == [("Uranus", "D", "2027-02-08")]
 
 
-def test_travel_against_a_birth_chart(engine, pacific_2027):
+def test_transits_against_a_birth_chart(engine, pacific_2027):
     moment = resolve(date=(1990, 5, 15), time=(14, 30), lat=40.7128, lon=-74.0060, tz=-4.0)
     chart = assemble(moment, de440=str(BSP), bodies=BODIES)
     hits = contacts(pacific_2027, chart, engine=engine)

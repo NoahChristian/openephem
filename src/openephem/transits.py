@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-travel.py — where the planets go over a range of dates.  [SHIP]
+transits.py — where the planets go over a range of dates.  [SHIP]
 
-`travel()` gives each planet's path: where it starts and ends, how far it reaches, its stations,
+`transit_arcs()` gives each planet's path: where it starts and ends, how far it reaches, its stations,
 its retrograde stretches and its sign changes, plus the eclipses in the range. `contacts()` and
 `house_entries()` set that against one birth chart. All of it is data; drawing it is a
 renderer's job.
 
-    from openephem.travel import travel, year, month, week, contacts, house_entries
-    t = travel(*year(2027), tz="America/Los_Angeles")
+    from openephem.transits import transit_arcs, year, month, week, contacts, house_entries
+    t = transit_arcs(*year(2027), tz="America/Los_Angeles")
     hits = contacts(t, chart)
 
 Longitudes are tropical, geocentric, of date.
@@ -134,16 +134,16 @@ def _lon(x) -> float:
     return round(float(x) % 360.0, 6) % 360.0
 
 
-def travel(start: date, end: date, *, tz: str | float = "UTC",
-           ephemeris_path: str = "de440.bsp", bodies: Iterable[str] | None = None,
-           include_eclipses: bool = True, engine=None) -> dict:
+def transit_arcs(start: date, end: date, *, tz: str | float = "UTC",
+                 ephemeris_path: str = "de440.bsp", bodies: Iterable[str] | None = None,
+                 include_eclipses: bool = True, engine=None) -> dict:
     """Where the planets go from ``start`` to ``end``, both dates included.
 
     The range runs from 00:00 on the first day to 24:00 on the last, in ``tz``. ``bodies`` is
     any of `PLANETS`; leave it out for all ten. Stations of outer planets that ``bodies`` leaves
     out are still found, and listed in ``station_marks``.
 
-    Returns the JSON-safe dict described as ``Travel`` in schema.py. ``low`` and ``high`` are
+    Returns the JSON-safe dict described as ``TransitArcs`` in schema.py. ``low`` and ``high`` are
     unwrapped, so ``high - low`` is the arc covered even across 0 Aries."""
     names = list(dict.fromkeys(PLANETS if bodies is None else bodies))
     unknown = [n for n in names if n not in PLANETS]
@@ -172,7 +172,7 @@ _ANGLE_BODIES = {"Ascendant", "Descendant", "Midheaven", "ImumCoeli"}   # covere
 
 def _period_of(t: dict, chart: dict) -> Period:
     if chart.get("zodiac", "tropical") != t["zodiac"]:
-        raise ValueError(f"the chart is {chart.get('zodiac')} and the travel data {t['zodiac']}")
+        raise ValueError(f"the chart is {chart.get('zodiac')} and the transit data {t['zodiac']}")
     return Period(date.fromisoformat(t["start"]), date.fromisoformat(t["end"]), t["tz"])
 
 
@@ -213,7 +213,7 @@ def contacts(t: dict, chart: dict, *, aspects: Iterable[str] = ("conjunction", "
              ephemeris_path: str = "de440.bsp", engine=None) -> list[dict]:
     """When the planets, stations and eclipses of ``t`` meet the points of a birth chart.
 
-    ``t`` is a `travel()` result and ``chart`` an `assemble()` result. ``aspects`` takes any names
+    ``t`` is a `transit_arcs()` result and ``chart`` an `assemble()` result. ``aspects`` takes any names
     in ``aspects.MAJOR`` or ``aspects.MINOR``. Planets are listed at the exact moment; a station
     counts within ``station_orb`` degrees and an eclipse within ``eclipse_orb``.
 

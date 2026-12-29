@@ -175,17 +175,17 @@ unknown birth time and what it leaves out; a renderer should not flag them as pr
       "applying": bool | None,                 # None when a speed is unknown
     }
 
-`travel.travel()` returns a different dict, for a range of dates rather than a moment:
+`transits.transit_arcs()` returns a different dict, for a range of dates rather than a moment:
 
-    Travel = {
+    TransitArcs = {
       "start": date, "end": date,              # both included, from 00:00 to 24:00 in tz
       "tz": str | float, "zodiac": "tropical",
-      "bodies": {name: TravelBody},            # the planets asked for
+      "bodies": {name: TransitArc},            # the planets asked for
       "station_marks": [StationMark],          # stations of outer planets not in `bodies`
       "eclipses": [Eclipse],
       "warnings": [str],
     }
-    TravelBody = {
+    TransitArc = {
       "start_lon": float, "end_lon": float,    # degrees [0, 360)
       "low": float, "high": float,             # the reach; unwrapped, so `high` can pass 360
       "stations":   [Station],
@@ -387,7 +387,7 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         notes: list
 
     class Station(TypedDict, total=False):
-        body: str                            # only in Travel.station_marks
+        body: str                            # only in TransitArcs.station_marks
         kind: str
         utc: str
         date: str
@@ -400,7 +400,7 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         date: str
         lon: float
 
-    class TravelBody(TypedDict, total=False):
+    class TransitArc(TypedDict, total=False):
         start_lon: float
         end_lon: float
         low: float
@@ -409,12 +409,12 @@ try:  # typed views are best-effort; the runtime value is always a plain dict
         retrograde: list[list[float]]
         ingresses: list[dict]
 
-    class Travel(TypedDict, total=False):
+    class TransitArcs(TypedDict, total=False):
         start: str
         end: str
         tz: str | float
         zodiac: str
-        bodies: dict[str, TravelBody]
+        bodies: dict[str, TransitArc]
         station_marks: list[Station]
         eclipses: list[Eclipse]
         warnings: list[str]
@@ -425,11 +425,11 @@ except Exception:  # pragma: no cover
     ZR = ZRPeriod = ZRLevel = dict  # type: ignore
     Decennials = DecennialPeriod = dict  # type: ignore
     Vimshottari = MahaDasha = dict  # type: ignore
-    Travel = TravelBody = Station = Eclipse = dict  # type: ignore
+    TransitArcs = TransitArc = Station = Eclipse = dict  # type: ignore
 
 
-def _validate_travel(t: dict) -> list:
-    problems = [f"travel dict missing {k!r}" for k in ("start", "end", "tz", "zodiac", "eclipses")
+def _validate_transits(t: dict) -> list:
+    problems = [f"transit arcs dict missing {k!r}" for k in ("start", "end", "tz", "zodiac", "eclipses")
                 if k not in t]
     bodies = t.get("bodies")
     if not isinstance(bodies, dict) or not bodies:
@@ -448,7 +448,7 @@ def _validate_travel(t: dict) -> list:
 def validate(chart: dict) -> list:
     """Return a list of human-readable problems with `chart` ([] if it looks valid).
 
-    Takes a chart from `assemble()` or a travel dict from `travel.travel()`.
+    Takes a chart from `assemble()` or a transit arcs dict from `transits.transit_arcs()`.
 
     A cheap structural sanity check — not a full schema validator. Useful for
     renderers/tests to fail fast on a malformed dict.
@@ -457,7 +457,7 @@ def validate(chart: dict) -> list:
     if not isinstance(chart, dict):
         return ["chart is not a dict"]
     if "station_marks" in chart:
-        return _validate_travel(chart)
+        return _validate_transits(chart)
     bodies = chart.get("bodies")
     if not isinstance(bodies, dict) or not bodies:
         problems.append("'bodies' must be a non-empty dict")

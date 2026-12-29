@@ -37,7 +37,7 @@ from . import (  # noqa: F401 — submodule access (openephem.houses, ...)
     schema,
     service,
     timeplace,
-    travel,
+    transits,
     tzatlas,
     varga,
     vedic,
@@ -56,5 +56,5 @@ __all__ = [
     "derived", "returns", "bodies", "planets_skyfield", "asteroids_skyfield",
     "hypothetical", "fixed_stars", "fetch_kernels", "profections", "firdaria",
     "zodiacal_releasing", "decennials", "vimshottari", "varga",
-    "tzatlas", "AtlasRule", "travel", "eclipses",
+    "tzatlas", "AtlasRule", "transits", "eclipses",
 ]

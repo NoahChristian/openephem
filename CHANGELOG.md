@@ -7,7 +7,7 @@ All notable changes to **openephem** are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Planet travel over a range of dates**, in `openephem.travel`. `travel(start, end)` gives each
+- **Transit arcs over a range of dates**, in `openephem.transits`. `transit_arcs(start, end)` gives each
   planet's start, end and reach, its stations, retrograde stretches and sign changes. It covers all
   ten planets unless `bodies` names some. `year()`, `month()` and `week()` give the dates.
 - `contacts()`: when those planets, stations and eclipses meet the points of a birth chart, by
@@ -16,7 +16,7 @@ All notable changes to **openephem** are documented here. The format follows
 - **Eclipses**, in `openephem.eclipses`: solar (partial, annular, total, hybrid) and lunar
   (penumbral, partial, total). For 1950-2049 all 449 match Swiss Ephemeris, except that the barely
   total lunar eclipse of April 4, 2015 is reported as partial.
-- `schema.Travel`, and `schema.validate()` accepts a travel dict.
+- `schema.TransitArcs`, and `schema.validate()` accepts a transit arcs dict.
 
 ## [0.7.0] — 2026-12-25
 

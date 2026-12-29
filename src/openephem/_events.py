@@ -1,4 +1,4 @@
-"""_events.py — shared by travel.py and eclipses.py: date ranges, and finding when a longitude
+"""_events.py — shared by transits.py and eclipses.py: date ranges, and finding when a longitude
 is reached. Works on whole arrays of moments, which is what makes a year quick."""
 
 from __future__ import annotations
